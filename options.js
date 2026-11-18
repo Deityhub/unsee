@@ -1,8 +1,9 @@
-import { bindSettings, hiddenRows, isSiteKey, saveHidden } from './shared.js';
+import { bindSettings, hiddenRows, isSiteKey, pickerShortcut, saveHidden } from './shared.js';
 
 const $ = s => document.querySelector(s);
 
 bindSettings($('#enabled'), $('#color'));
+pickerShortcut().then(s => ($('#shortcut').textContent = s || 'Not set'));
 
 async function render() {
   const all = await chrome.storage.local.get(null);

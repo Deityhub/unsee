@@ -24,6 +24,7 @@
     #reset { margin: 8px 0 16px; }
     .support { padding: 16px 0; }
     .support p { margin: 0 0 12px; }
+    kbd { flex: none; font: 600 13px/1 system-ui, sans-serif; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); }
   </style>
 </head>
 <body>
@@ -46,6 +47,11 @@
         <span><strong>Highlight color</strong><small>Color of the box shown while you pick an element.</small></span>
         <input type="color" id="color">
       </label>
+      <div class="row setting">
+        <span><strong>Keyboard shortcut</strong><small>Starts and stops picking. Change it on your browser's extension shortcuts page
+          (Chrome and Edge: <code>chrome://extensions/shortcuts</code>; Firefox: Add-ons → ⚙ → Manage Extension Shortcuts).</small></span>
+        <kbd id="shortcut"></kbd>
+      </div>
     </section>
 
     <section aria-labelledby="hidden">

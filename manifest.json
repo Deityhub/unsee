@@ -9,7 +9,7 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["storage"],
+  "permissions": ["storage", "contextMenus"],
   "host_permissions": ["<all_urls>"],
   "action": {
     "default_title": "Unsee",
@@ -18,6 +18,12 @@
       "32": "icons/icon-32.png"
     },
     "default_popup": "popup.html"
+  },
+  "commands": {
+    "toggle-picker": {
+      "suggested_key": { "default": "Alt+Shift+U" },
+      "description": "Start or stop picking an element to hide"
+    }
   },
   "background": {
     "service_worker": "background.js"

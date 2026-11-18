@@ -13,6 +13,7 @@
     main { padding: 12px 14px; }
     #pick { width: 100%; }
     #msg { color: var(--accent); margin: 8px 0 0; }
+    #tip { margin: 6px 0 0; font-size: 12px; }
     #msg:empty { display: none; }
     #off { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--soft); }
     .color { margin-top: 12px; }
@@ -36,6 +37,7 @@
   </header>
   <main>
     <button id="pick" class="primary">Pick an element to hide</button>
+    <p id="tip" class="muted"></p>
     <p id="off" hidden>Unsee is off. Everything you hid is visible again until you switch it back on.</p>
     <p id="msg" role="alert"></p>
     <label class="row color">Highlight color <input type="color" id="color"></label>
