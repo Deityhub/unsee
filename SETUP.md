@@ -7,7 +7,7 @@ Work through it in order. Steps marked **(once)** never need repeating.
 
 ## 1. Decide two things before the first store submission
 
-- [ ] **Firefox add-on ID.** It's `unsee@deityhub` in `scripts/package.sh`. It can't be changed after the
+- [x] **Firefox add-on ID.** It's `unsee@deityhub` in `scripts/package.sh`. It can't be changed after the
       first Firefox submission. Change it now if you'd prefer something else.
 - [x] **Contact email for the privacy policy.** Done: `contact@deityhub.com`.
 
@@ -15,12 +15,23 @@ Work through it in order. Steps marked **(once)** never need repeating.
 
 In **github.com/Deityhub/unsee → Settings**:
 
-- [ ] **Rulesets / Branches:** protect `main` and `dev`. Require a pull request before merging, and
-      require the `build` status check (from CI) to pass.
-- [ ] **General → Pull Requests:** keep **Allow merge commits** on. When merging `dev` into `main`, use
+- [x] **Branch ruleset for `main` and `dev`**, defined in [`.github/ruleset.json`](.github/ruleset.json):
+  - changes only through a pull request (no approvals required, so you can merge your own PRs)
+  - the CI `build` check must pass before merging
+  - the branches can't be deleted or force-pushed
+
+  **Blocked for now:** GitHub only enforces rulesets on a private repository with GitHub Pro (or Team).
+  On the Free plan the API answers "Upgrade to GitHub Pro or make this repository public". Once you
+  upgrade, or make the repository public, apply it with:
+  ```bash
+  gh api -X POST repos/Deityhub/unsee/rulesets --input .github/ruleset.json
+  ```
+  Until then, nothing stops a direct push to `main`, and a push to `main` triggers a release. Only change
+  `main` through the `dev` → `main` PR.
+- [x] **General → Pull Requests:** **Allow merge commits** is on (checked 18 November 2026). When merging `dev` into `main`, use
       **Create a merge commit** so every feature's commit message counts toward the version bump.
       If you squash instead, make the squash title a Conventional Commit (`feat: ...`).
-- [ ] Optional: **General → Default branch → `dev`**, so new PRs target `dev` automatically.
+- [x] Optional: **General → Default branch → `dev`**, so new PRs target `dev` automatically.
       Releases still run only from `main`.
 
 Nothing to change under Actions permissions: the release workflow asks for the access it needs.
