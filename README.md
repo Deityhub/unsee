@@ -24,7 +24,7 @@ After changing code, reload the extension and the tab you're testing on.
 | `icons/` | Toolbar and store icons (`icon.svg` is the source artwork) |
 | `scripts/` | Packaging, versioning and store publishing used by the pipeline |
 | `store/` | Store listing text, screenshots and promo images |
-| `PRIVACY.md` | Privacy policy (needs a public URL, see SETUP.md) |
+| `PRIVACY.md` | Privacy policy, published at [this gist](https://gist.github.com/Deityhub/72c1e7396f795ba8f37ff7525866ec74) and kept in sync by the `Privacy policy gist` workflow |
 
 ## Branches and commits
 
