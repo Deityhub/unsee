@@ -1,0 +1,83 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <!-- 1280x800 store screenshot: caption + a browser window showing the real extension. shot.html?n=1|2|3 -->
+  <script>
+    const hidden = ['div.promo-bar', '#sponsored', 'div.cookie-banner'];
+    const SHOTS = {
+      1: {
+        title: 'Point at anything. Click. Gone.',
+        sub: 'Hover to highlight any part of a page, then click to hide it.',
+        url: 'dailyledger.example/world/ocean-cleanup',
+        page: 'demo-site.html?pick=sponsored',
+        storage: {},
+      },
+      2: {
+        title: 'Stays hidden on every visit',
+        sub: 'Unsee remembers what you hid on each site. Bring anything back from the popup.',
+        url: 'dailyledger.example/world/ocean-cleanup',
+        page: 'demo-site.html',
+        popup: true,
+        // content.js keys by the demo page's real host; the popup shows the fake tab URL's host
+        storage: { '127.0.0.1': hidden, 'dailyledger.example': hidden },
+      },
+      3: {
+        title: 'Everything in one place',
+        sub: 'Switch Unsee off and on, pick your highlight color, and manage every site you have tidied.',
+        url: 'Unsee settings',
+        page: 'options.html',
+        storage: {
+          'dailyledger.example': hidden,
+          'recipes.example.com': ['div.newsletter-modal', '#video-autoplay'],
+          'forum.example.org': ['aside.sidebar > div:nth-of-type(2)'],
+          'unsee:color': '#dc2626',
+        },
+      },
+    };
+    const shot = SHOTS[new URLSearchParams(location.search).get('n')];
+    localStorage.setItem('stub', JSON.stringify(shot.storage));
+  </script>
+  <style>
+    body { margin: 0; width: 1280px; height: 800px; overflow: hidden; background: #fff7ed;
+           font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1c1917; }
+    .caption { padding: 44px 60px 0; height: 126px; box-sizing: border-box; }
+    h1 { margin: 0; font-size: 40px; font-weight: 700; letter-spacing: -.02em; }
+    .caption p { margin: 6px 0 0; font-size: 20px; color: #57534e; }
+    .window { position: absolute; left: 60px; top: 150px; width: 1160px; height: 620px; border-radius: 12px; overflow: hidden;
+              background: #fff; box-shadow: 0 20px 50px rgba(28,25,23,.18), 0 0 0 1px rgba(28,25,23,.08); }
+    .toolbar { height: 46px; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: #f1f1f1; border-bottom: 1px solid #ddd; }
+    .dots { display: flex; gap: 7px; }
+    .dots i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+    .dots i:nth-child(2) { background: #febc2e; } .dots i:nth-child(3) { background: #28c840; }
+    .url { flex: 1; height: 28px; border-radius: 14px; background: #fff; display: flex; align-items: center; padding: 0 14px; font-size: 13px; color: #444; }
+    .toolbar img { width: 22px; height: 22px; }
+    .page { display: block; width: 100%; height: 574px; border: 0; }
+    .popup { position: absolute; top: 46px; right: 8px; width: 320px; height: 398px; border: 0; border-radius: 10px;
+             box-shadow: 0 12px 32px rgba(0,0,0,.25), 0 0 0 1px rgba(0,0,0,.08); background: #fff; }
+  </style>
+</head>
+<body>
+  <div class="caption"><h1 id="title"></h1><p id="sub"></p></div>
+  <div class="window">
+    <div class="toolbar">
+      <div class="dots"><i></i><i></i><i></i></div>
+      <div class="url" id="url"></div>
+      <img src="icons/icon-48.png" alt="">
+    </div>
+    <iframe class="page" id="page"></iframe>
+  </div>
+  <script>
+    document.getElementById('title').textContent = shot.title;
+    document.getElementById('sub').textContent = shot.sub;
+    document.getElementById('url').textContent = shot.url;
+    document.getElementById('page').src = shot.page;
+    if (shot.popup) {
+      const popup = document.createElement('iframe');
+      popup.className = 'popup';
+      popup.src = 'popup.html';
+      document.querySelector('.window').append(popup);
+    }
+  </script>
+</body>
+</html>

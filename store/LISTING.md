@@ -1,0 +1,144 @@
+# Store listing copy
+
+Copy and paste this into each store the first time you submit. Images are in [`images/`](images/)
+(regenerate with `store/render.sh`). The privacy policy is [`../PRIVACY.md`](../PRIVACY.md).
+
+> Stores need **public** URLs for the privacy policy and support page. This repo is private, so
+> publish `PRIVACY.md` somewhere public first (see "Public pages" in [`../SETUP.md`](../SETUP.md)).
+
+---
+
+## Shared text
+
+**Name:** Unsee
+
+**Short description** (Chrome summary ≤132 chars, also used by Edge):
+
+> Hide any element on any web page with a click. Banners, popups and sidebars stay gone until you bring them back.
+
+**Full description:**
+
+```
+Unsee lets you hide the parts of a web page you don't want to see, and keeps them hidden every time you come back.
+
+Cookie banners that never go away, "subscribe" popups, autoplay video boxes, sticky headers, sponsored sidebars, distracting comment sections: point at it, click, and it's gone.
+
+HOW IT WORKS
+• Click the Unsee icon and choose "Pick an element to hide".
+• Move your mouse over the page. Unsee highlights the element under the cursor and shows its size.
+• Use the ↑ and ↓ arrow keys to grow the selection to the surrounding container, or shrink it back.
+• Click to hide it. Hide as many things as you like, then press Esc or Cancel.
+
+STAYS HIDDEN
+Hidden elements are remembered per website and hidden again as soon as the page loads, including content that appears later as you scroll.
+
+EASY TO UNDO
+• The popup lists everything hidden on the current site. Click "Show" to bring one back.
+• Switch Unsee off to see every page as it really is. Switch it back on and everything is hidden again. An OFF badge on the icon reminds you it's off.
+• The settings page lists every site you've changed, so you can clean up in one place.
+
+PRIVATE BY DESIGN
+Unsee has no account, no analytics and no servers. Everything you hide is stored only in your browser and never leaves your device.
+
+MAKE IT YOURS
+Choose the highlight color used while picking.
+```
+
+**Search terms / keywords** (Edge allows up to 7, Safari is a 100-char comma list):
+
+> hide elements, element hider, remove popups, cookie banner, distraction free, declutter, page cleaner
+
+**Category:**
+
+| Store | Category |
+|---|---|
+| Chrome Web Store | Functionality & UI |
+| Edge Add-ons | Productivity |
+| Firefox Add-ons | Appearance |
+| Mac App Store | Utilities |
+
+**Language:** English
+
+---
+
+## Chrome Web Store: Privacy practices tab
+
+**Single purpose description:**
+
+> Unsee lets the user hide elements they choose on web pages, and keeps those elements hidden on later visits to the same site.
+
+**Permission justifications:**
+
+| Permission | Justification |
+|---|---|
+| `storage` | Saves the list of elements the user chose to hide (per website), the on/off setting and the highlight color, so they persist between visits. Stored locally with chrome.storage.local; nothing is synced or sent anywhere. |
+| Host permission `<all_urls>` | The user can hide elements on any website they visit, and those elements must be hidden again automatically as soon as the page loads. That requires the content script to run on every page. The script only reads the user's own saved list for the current site and adds a CSS rule to hide those elements; it does not read, collect or transmit page content. |
+
+**Remote code:** No, I am not using remote code. (All JavaScript is included in the package.)
+
+**Data usage:** tick none of the data types. Unsee does not collect or transmit any user data.
+
+Certify all three statements:
+- I do not sell or transfer user data to third parties, outside of the approved use cases
+- I do not use or transfer user data for purposes that are unrelated to my item's single purpose
+- I do not use or transfer user data to determine creditworthiness or for lending purposes
+
+**Privacy policy URL:** the public URL of `PRIVACY.md`.
+
+---
+
+## Firefox Add-ons (AMO)
+
+**Summary** (≤250 chars):
+
+> Hide any element on any web page with a click: cookie banners, popups, sidebars, sticky headers. Unsee remembers what you hid on each site and hides it again every visit. Everything stays in your browser.
+
+**Description:** use the full description above.
+
+**Data collection:** the package already declares "no data collected" (`data_collection_permissions: none`).
+
+**License:** pick one in the form (for example "All Rights Reserved" while the code is private, or MIT if you open-source it).
+
+**Notes to reviewer:**
+
+> No build step and no minified code: the submitted files are the source. To test: open any page, click the Unsee toolbar icon, "Pick an element to hide", hover and click an element. It is hidden and stays hidden after reload. Turn the switch off in the popup to show it again.
+
+**Support site / email:** the public support URL (see SETUP.md).
+
+---
+
+## Microsoft Edge Add-ons
+
+Same text as Chrome. Extra fields:
+
+- **Store logo (300×300):** `images/logo-300.png`
+- **Small promotional tile (440×280):** `images/promo-small-440x280.png`
+- **Screenshots (1280×800):** `images/screenshot-*.png`
+- **Privacy policy:** required because of the `<all_urls>` permission; use the public `PRIVACY.md` URL.
+- **Notes for certification:** same as the Firefox reviewer notes above.
+
+---
+
+## Mac App Store (Safari)
+
+| Field | Text |
+|---|---|
+| Subtitle (≤30) | Hide anything on any page |
+| Promotional text (≤170) | Point, click, gone. Hide cookie banners, popups and sidebars on any site, and Unsee keeps them hidden every time you come back. |
+| Keywords (≤100) | hide,element,popup,cookie,banner,declutter,distraction,clean,reader,blocker |
+| Description | the full description above, plus a first line: "After installing, turn on Unsee in Safari > Settings > Extensions." |
+| App privacy | Data Not Collected |
+| Screenshots | `images/screenshot-*.png` (1280×800 is an accepted Mac size) |
+
+---
+
+## Images in this folder
+
+| File | Size | Used by |
+|---|---|---|
+| `images/screenshot-1.png` | 1280×800 | All stores: picking an element |
+| `images/screenshot-2.png` | 1280×800 | All stores: hidden elements and the popup |
+| `images/screenshot-3.png` | 1280×800 | All stores: settings page |
+| `images/promo-small-440x280.png` | 440×280 | Chrome small promo tile (required), Edge |
+| `images/logo-300.png` | 300×300 | Edge store logo |
+| `../icons/icon-128.png` | 128×128 | Chrome / Firefox store icon (taken from the package) |

@@ -1,0 +1,136 @@
+# Releases Unsee when changes land on main (normally by merging the dev -> main PR):
+#   1. works out the next version from tags + commit messages (scripts/next-version.sh)
+#   2. builds the zips with that version, tags the commit vX.Y.Z and creates a GitHub release
+#   3. publishes to Chrome Web Store, Firefox Add-ons and Edge Add-ons in parallel
+# A store whose secrets aren't set yet is skipped with a warning, so the rest still ship.
+# If one store fails, use "Re-run failed jobs": the tag and the other stores are not repeated.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the tag and GitHub release
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history and tags, for the version calculation
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Work out version
+        id: version
+        run: |
+          version=$(scripts/next-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -z "$version" ]; then echo "::notice::This commit is already released. Nothing to do."; fi
+
+      - name: Build packages
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: scripts/package.sh
+
+      - name: Lint Firefox package
+        if: steps.version.outputs.version != ''
+        run: npx --yes web-ext@10.8.0 lint --source-dir dist/firefox
+
+      - name: Tag and create GitHub release
+        if: steps.version.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" dist/unsee-chrome.zip dist/unsee-firefox.zip \
+            --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes
+
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.version != ''
+        with:
+          name: unsee-packages
+          path: dist/*.zip
+
+  chrome:
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsee-packages
+          path: dist
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Upload and publish to Chrome Web Store
+        env:
+          EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+        run: |
+          if [ -z "$EXTENSION_ID" ]; then echo "::warning::Chrome Web Store secrets are not set. Skipping Chrome."; exit 0; fi
+          npx --yes chrome-webstore-upload-cli@4.0.2 --source dist/unsee-chrome.zip
+
+  firefox:
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsee-packages
+          path: dist
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Submit to Firefox Add-ons
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+        run: |
+          if [ -z "$WEB_EXT_API_KEY" ]; then echo "::warning::Firefox Add-ons secrets are not set. Skipping Firefox."; exit 0; fi
+          unzip -q dist/unsee-firefox.zip -d firefox
+          # approval-timeout 0: submit and return; Mozilla's review continues on their side.
+          npx --yes web-ext@10.8.0 sign --channel listed --source-dir firefox --approval-timeout 0
+
+  edge:
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsee-packages
+          path: dist
+
+      - name: Upload and submit to Edge Add-ons
+        env:
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+        run: |
+          if [ -z "$EDGE_PRODUCT_ID" ]; then echo "::warning::Edge Add-ons secrets are not set. Skipping Edge."; exit 0; fi
+          scripts/publish-edge.sh
