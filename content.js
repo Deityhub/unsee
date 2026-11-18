@@ -169,6 +169,19 @@ const unhide = ({ key, selector }) => update(key, list => list.filter(e => selec
 const toAllFrames = msg => chrome.runtime.sendMessage({ type: 'all-frames', msg }).catch(() => {});
 const toTopFrame = msg => chrome.runtime.sendMessage({ type: 'top-frame', msg }).catch(() => {});
 
+// Builds an element: h('button', { type: 'button', disabled: true }, 'Undo', otherNode, ...).
+// Our UI is built from nodes, never innerHTML: strings always go in as text (and Mozilla's add-on linter
+// flags innerHTML).
+function h(tag, attributes = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value === true) el.setAttribute(name, '');
+    else if (value !== false && value != null) el.setAttribute(name, value);
+  }
+  el.append(...children);
+  return el;
+}
+
 // ---- Shared UI bits -------------------------------------------------------
 // Our UI lives in closed shadow roots: page CSS can't restyle it, page JS can't reach in.
 const UI_CSS = `
@@ -192,12 +205,13 @@ function toast(text, onUndo, ms = 6000) {
   toastEl?.remove();
   const el = (toastEl = document.createElement('unsee-toast'));
   const root = el.attachShadow({ mode: 'closed' });
-  root.innerHTML = `<style>${UI_CSS} .bar { bottom: 20px; left: 50%; transform: translateX(-50%); font-size: 13px; }</style>
-    <div class="bar" role="status"><span></span><button type="button">Undo</button></div>`;
-  root.querySelector('span').textContent = text;
-  const undo = root.querySelector('button');
-  if (onUndo) undo.onclick = () => { onUndo(); el.remove(); };
-  else undo.remove();
+  const bar = h('div', { class: 'bar', role: 'status' }, h('span', {}, text));
+  if (onUndo) {
+    const undo = h('button', { type: 'button' }, 'Undo');
+    undo.onclick = () => { onUndo(); el.remove(); };
+    bar.append(undo);
+  }
+  root.append(h('style', {}, `${UI_CSS} .bar { bottom: 20px; left: 50%; transform: translateX(-50%); font-size: 13px; }`), bar);
   document.documentElement.appendChild(el);
   setTimeout(() => el.remove(), ms);
 }
@@ -246,8 +260,7 @@ function start(fromOtherFrame = false) {
   if (inactiveReason()) return isTop && toast(inactiveReason());
   ui = document.createElement('unsee-picker');
   const root = (pickerRoot = ui.attachShadow({ mode: 'closed' }));
-  root.innerHTML = `
-    <style>
+  root.append(h('style', {}, `
       ${UI_CSS}
       :host { --c: ${DEFAULT_COLOR}; --t: #fff; }
       div { pointer-events: none; }
@@ -270,18 +283,22 @@ function start(fromOtherFrame = false) {
         .bar.selected .touch { display: inline-block; }
         [data-act="undo"]:disabled { display: none; }
       }
-    </style>
-    <div class="label"></div>
-    ${isTop ? `<div class="bar" role="toolbar" aria-label="Unsee picker">
-      <span class="grip" aria-hidden="true" title="Drag to move">⠿</span>
-      <span class="keys">Unsee: click or Enter to hide &middot; Shift: all similar &middot; arrow keys: move</span>
-      <button type="button" class="secondary touch" data-act="parent" disabled>Bigger</button>
-      <button type="button" class="secondary touch" data-act="child" disabled>Smaller</button>
-      <button type="button" class="secondary touch" data-act="similar" disabled>All like this</button>
-      <button type="button" class="touch" data-act="hide" disabled>Hide</button>
-      <button type="button" class="secondary" data-act="undo" disabled>Undo<span class="keys"> (${UNDO_KEY})</span></button>
-      <button type="button" data-act="stop">Cancel<span class="keys"> (Esc)</span></button>
-      <span class="sr" aria-live="polite"></span></div>` : ''}`;
+    `), h('div', { class: 'label' }));
+  if (isTop) {
+    const keys = text => h('span', { class: 'keys' }, text); // keyboard hints, hidden on touch screens
+    const button = (act, text, className, disabled = true) =>
+      h('button', { type: 'button', class: className, 'data-act': act, disabled }, ...[].concat(text));
+    root.append(h('div', { class: 'bar', role: 'toolbar', 'aria-label': 'Unsee picker' },
+      h('span', { class: 'grip', 'aria-hidden': 'true', title: 'Drag to move' }, '⠿'),
+      keys('Unsee: click or Enter to hide · Shift: all similar · arrow keys: move'),
+      button('parent', 'Bigger', 'secondary touch'),
+      button('child', 'Smaller', 'secondary touch'),
+      button('similar', 'All like this', 'secondary touch'),
+      button('hide', 'Hide', 'touch'),
+      button('undo', ['Undo', keys(` (${UNDO_KEY})`)], 'secondary'),
+      button('stop', ['Cancel', keys(' (Esc)')], null, false),
+      h('span', { class: 'sr', 'aria-live': 'polite' })));
+  }
   label = root.querySelector('.label');
   if (isTop) {
     const actions = {
