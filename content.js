@@ -130,6 +130,7 @@ function stop() {
 }
 
 function onMove(e) {
+  if (!e.isTrusted) return; // ignore events faked by page scripts; only the real mouse picks
   const el = e.target;
   if (el === ui) { // over our own bar: nothing to highlight
     target = null;
@@ -157,6 +158,7 @@ function onKey(e) {
 
 function block(e) {
   if (e.target === ui) return; // let clicks reach our own Cancel button
+  if (!e.isTrusted) return; // a page script's fake click can't hide anything
   // Stop the page's links/buttons from reacting while picking.
   e.preventDefault();
   e.stopImmediatePropagation();
