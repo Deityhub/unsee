@@ -1,10 +1,10 @@
 # Store listing copy
 
 Copy and paste this into each store the first time you submit. Images are in [`images/`](images/)
-(regenerate with `store/render.sh`). The privacy policy is [`../PRIVACY.md`](../PRIVACY.md).
+(regenerate with `store/render.sh`).
 
-> Stores need **public** URLs for the privacy policy and support page. This repo is private, so
-> publish `PRIVACY.md` somewhere public first (see "Public pages" in [`../SETUP.md`](../SETUP.md)).
+**Privacy policy URL (all stores):** https://gist.github.com/Deityhub/72c1e7396f795ba8f37ff7525866ec74
+It's a public copy of [`../PRIVACY.md`](../PRIVACY.md), updated automatically when `PRIVACY.md` changes on `main`.
 
 ---
 
@@ -83,7 +83,7 @@ Certify all three statements:
 - I do not use or transfer user data for purposes that are unrelated to my item's single purpose
 - I do not use or transfer user data to determine creditworthiness or for lending purposes
 
-**Privacy policy URL:** the public URL of `PRIVACY.md`.
+**Privacy policy URL:** https://gist.github.com/Deityhub/72c1e7396f795ba8f37ff7525866ec74
 
 ---
 
@@ -103,7 +103,7 @@ Certify all three statements:
 
 > No build step and no minified code: the submitted files are the source. To test: open any page, click the Unsee toolbar icon, "Pick an element to hide", hover and click an element. It is hidden and stays hidden after reload. Turn the switch off in the popup to show it again.
 
-**Support site / email:** the public support URL (see SETUP.md).
+**Support site / email:** `contact@deityhub.com` (or https://www.buymeacoffee.com/deityhub as the support site)
 
 ---
 
@@ -114,7 +114,7 @@ Same text as Chrome. Extra fields:
 - **Store logo (300×300):** `images/logo-300.png`
 - **Small promotional tile (440×280):** `images/promo-small-440x280.png`
 - **Screenshots (1280×800):** `images/screenshot-*.png`
-- **Privacy policy:** required because of the `<all_urls>` permission; use the public `PRIVACY.md` URL.
+- **Privacy policy:** required because of the `<all_urls>` permission; use https://gist.github.com/Deityhub/72c1e7396f795ba8f37ff7525866ec74
 - **Notes for certification:** same as the Firefox reviewer notes above.
 
 ---

@@ -9,7 +9,7 @@ Work through it in order. Steps marked **(once)** never need repeating.
 
 - [ ] **Firefox add-on ID.** It's `unsee@deityhub` in `scripts/package.sh`. It can't be changed after the
       first Firefox submission. Change it now if you'd prefer something else.
-- [ ] **Contact email for the privacy policy.** Replace `TODO_CONTACT_EMAIL` in `PRIVACY.md`.
+- [x] **Contact email for the privacy policy.** Done: `contact@deityhub.com`.
 
 ## 2. GitHub repository settings (once)
 
@@ -25,19 +25,22 @@ In **github.com/Deityhub/unsee → Settings**:
 
 Nothing to change under Actions permissions: the release workflow asks for the access it needs.
 
-## 3. Public pages for the privacy policy and support link (once)
+## 3. Public privacy policy and support link
 
-Every store requires a **public** privacy policy URL, and this repository is private. Pick one:
+The privacy policy is published as a public gist, because stores need a public URL and this repo is private:
+**https://gist.github.com/Deityhub/72c1e7396f795ba8f37ff7525866ec74**
 
-- **Public gist (simplest).** After filling in the contact email:
-  ```bash
-  gh gist create PRIVACY.md --public --desc "Unsee privacy policy"
-  ```
-  Use the printed URL as the privacy policy URL. Update it with `gh gist edit <id> PRIVACY.md` when the policy changes.
-- **Make the repository public.** Then link straight to `PRIVACY.md` on GitHub.
+- [x] Gist created from `PRIVACY.md`.
+- [x] **Automatic updates (once).** The `Privacy policy gist` workflow copies `PRIVACY.md` to the gist
+      whenever it changes on `main`. GitHub's built-in token can't edit gists, so it needs its own:
+  1. Create a **classic** token with only the `gist` scope (fine-grained tokens can't edit gists):
+     https://github.com/settings/tokens/new?scopes=gist&description=Unsee%20privacy%20gist
+     Leave every other box unticked. Pick an expiry and set a calendar reminder to renew it.
+  2. Save it as the `GIST_TOKEN` repository secret (`gh secret set GIST_TOKEN`).
+  3. Optional: run the workflow once from **Actions → Privacy policy gist → Run workflow** to check it works.
 
-For the **support URL** that stores ask for, use the gist URL, `https://www.buymeacoffee.com/deityhub`,
-or a support email address.
+For the **support URL** or email that stores ask for, use `contact@deityhub.com`, or
+`https://www.buymeacoffee.com/deityhub` as the support site.
 
 ## 4. First release from the pipeline
 

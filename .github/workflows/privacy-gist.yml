@@ -1,0 +1,31 @@
+# Keeps the public privacy policy gist in sync with PRIVACY.md.
+# Runs when PRIVACY.md changes on main (or by hand from the Actions tab).
+# The store listings link to the gist, so the published policy always matches main.
+# Needs the GIST_TOKEN secret: a token with gist write access (see SETUP.md section 3).
+name: Privacy policy gist
+
+on:
+  push:
+    branches: [main]
+    paths: [PRIVACY.md]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GIST_ID: 72c1e7396f795ba8f37ff7525866ec74 # https://gist.github.com/Deityhub/72c1e7396f795ba8f37ff7525866ec74
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update gist
+        env:
+          GH_TOKEN: ${{ secrets.GIST_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::error::GIST_TOKEN secret is not set (see SETUP.md section 3)."; exit 1; fi
+          gh api -X PATCH "gists/$GIST_ID" -F 'files[PRIVACY.md][content]=@PRIVACY.md' --silent
+          echo "Updated https://gist.github.com/Deityhub/$GIST_ID"
