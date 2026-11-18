@@ -1,0 +1,68 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unsee settings</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    body { font-size: 14px; }
+    .wrap { max-width: 680px; margin: 0 auto; padding: 32px 16px 64px; }
+    .title { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+    .title img { width: 48px; height: 48px; }
+    h1 { margin: 0; font-size: 22px; }
+    section { border: 1px solid var(--line); border-radius: 12px; padding: 4px 20px; margin-bottom: 20px; }
+    section > h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 16px 0 4px; }
+    .setting { padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .setting:last-child { border-bottom: 0; }
+    .setting strong { display: block; font-weight: 600; }
+    .setting small { color: var(--muted); font-size: 13px; }
+    .site { padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .site:last-of-type { border-bottom: 0; }
+    .site h3 { margin: 0 0 4px; font-size: 14px; }
+    #none { padding: 12px 0; margin: 0; }
+    #reset { margin: 8px 0 16px; }
+    .support { padding: 16px 0; }
+    .support p { margin: 0 0 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="title">
+      <img src="icons/icon-128.png" alt="">
+      <div>
+        <h1>Unsee</h1>
+        <div class="muted">Hide any element on any page.</div>
+      </div>
+    </div>
+
+    <section aria-labelledby="general">
+      <h2 id="general">General</h2>
+      <label class="row setting">
+        <span><strong>Enable Unsee</strong><small>Turn off to show everything you've hidden on every site. Turn on again to hide them again.</small></span>
+        <input type="checkbox" role="switch" class="switch" id="enabled">
+      </label>
+      <label class="row setting">
+        <span><strong>Highlight color</strong><small>Color of the box shown while you pick an element.</small></span>
+        <input type="color" id="color">
+      </label>
+    </section>
+
+    <section aria-labelledby="hidden">
+      <h2 id="hidden">Hidden elements</h2>
+      <div id="sites"></div>
+      <p id="none" class="muted">Nothing hidden yet. Open the Unsee popup on any page and pick an element to hide.</p>
+      <button id="reset" class="link" hidden>Show everything on every site</button>
+    </section>
+
+    <section aria-labelledby="support">
+      <h2 id="support">Support Unsee</h2>
+      <div class="support">
+        <p>Unsee is free. If it saves you from a few annoying banners, you can support me.</p>
+        <a class="coffee" href="https://www.buymeacoffee.com/deityhub" target="_blank" rel="noopener">☕ Support me</a>
+      </div>
+    </section>
+  </div>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

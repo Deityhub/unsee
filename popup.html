@@ -1,0 +1,53 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    body { width: 320px; }
+    header { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+    header img { width: 24px; height: 24px; }
+    .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    h1 { margin: 0; font-size: 15px; }
+    #host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    main { padding: 12px 14px; }
+    #pick { width: 100%; }
+    #msg { color: var(--accent); margin: 8px 0 0; }
+    #msg:empty { display: none; }
+    #off { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--soft); }
+    .color { margin-top: 12px; }
+    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 16px 0 6px; }
+    ul.hidden-list { max-height: 220px; overflow-y: auto; }
+    #empty { margin: 0; }
+    #clear { margin-top: 10px; }
+    footer { padding: 10px 14px; border-top: 1px solid var(--line); }
+  </style>
+</head>
+<body>
+  <header class="row">
+    <div class="brand">
+      <img src="icons/icon-48.png" alt="">
+      <div style="min-width:0">
+        <h1>Unsee</h1>
+        <div id="host" class="muted"></div>
+      </div>
+    </div>
+    <input type="checkbox" role="switch" class="switch" id="enabled" aria-label="Unsee on or off" title="Turn Unsee on or off">
+  </header>
+  <main>
+    <button id="pick" class="primary">Pick an element to hide</button>
+    <p id="off" hidden>Unsee is off. Everything you hid is visible again until you switch it back on.</p>
+    <p id="msg" role="alert"></p>
+    <label class="row color">Highlight color <input type="color" id="color"></label>
+    <h2>Hidden on this site</h2>
+    <ul id="list" class="hidden-list"></ul>
+    <p id="empty" class="muted">Nothing hidden yet.</p>
+    <button id="clear" class="link" hidden>Show everything on this site</button>
+  </main>
+  <footer class="row">
+    <button id="settings" class="link">Settings</button>
+    <a class="coffee" href="https://www.buymeacoffee.com/deityhub" target="_blank" rel="noopener">☕ Support me</a>
+  </footer>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
