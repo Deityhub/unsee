@@ -1,0 +1,19 @@
+{
+  "name": "unsee",
+  "private": true,
+  "description": "Dev tooling only. The extension itself has no dependencies and no build step.",
+  "scripts": {
+    "setup": "playwright install chromium",
+    "build": "scripts/package.sh",
+    "lint": "npm run build && npx --yes web-ext@10.8.0 lint --source-dir dist/firefox",
+    "test": "npm run test:version && npm run build && npm run test:e2e",
+    "test:version": "scripts/test-next-version.sh",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "npm run build && playwright test --ui",
+    "version:next": "scripts/next-version.sh",
+    "screenshots": "store/render.sh"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

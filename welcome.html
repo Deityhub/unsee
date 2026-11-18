@@ -1,0 +1,77 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Welcome to Unsee</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    body { font-size: 15px; line-height: 1.55; }
+    .wrap { max-width: 680px; margin: 0 auto; padding: 40px 16px 64px; }
+    header { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
+    header img { width: 72px; height: 72px; }
+    h1 { margin: 0; font-size: 28px; }
+    header p { margin: 4px 0 0; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 28px 0 10px; }
+    ol, ul { margin: 0; padding-left: 22px; }
+    li { margin: 8px 0; }
+    kbd { font: 600 13px/1 system-ui, sans-serif; padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--soft); white-space: nowrap; }
+    .card { border: 1px solid var(--line); border-radius: 12px; padding: 4px 20px 16px; margin-bottom: 18px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-top: 28px; }
+    .actions a.primary { text-decoration: none; border-radius: 6px; }
+    .actions a.coffee { border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <img src="icons/icon-128.png" alt="">
+      <div>
+        <h1>Welcome to Unsee</h1>
+        <p class="muted">Hide anything on any page. It stays hidden every time you come back.</p>
+      </div>
+    </header>
+
+    <section class="card" aria-labelledby="start">
+      <h2 id="start">Hide something</h2>
+      <ol>
+        <li>Open any website and click the Unsee monkey in your toolbar, then <strong>Pick an element to hide</strong>.
+          <span class="press">Or press <kbd class="shortcut">Alt+Shift+U</kbd>.</span></li>
+        <li>Move your mouse over the page. Whatever is under it gets a highlight.</li>
+        <li>Click to hide it. Hide as many things as you like, then press <kbd>Esc</kbd>.</li>
+      </ol>
+      <p>Quicker still: <strong>right-click</strong> anything and choose <strong>Hide this element</strong>.</p>
+    </section>
+
+    <section class="card" aria-labelledby="tips">
+      <h2 id="tips">Handy while picking</h2>
+      <ul>
+        <li><kbd>↑</kbd> selects the box around the highlighted thing, <kbd>↓</kbd> goes back.</li>
+        <li>No mouse? Use the arrow keys to move the highlight (<kbd>←</kbd> <kbd>→</kbd> go to the neighbours), then <kbd>Enter</kbd> to hide.</li>
+        <li>On a touch screen, tap something to select it and tap it again to hide it. A bar with
+          <strong>Bigger</strong>, <strong>Smaller</strong> and <strong>All like this</strong> appears right by what you
+          selected. If it's in the way, drag it by its <strong>⠿</strong> grip.</li>
+        <li>Hold <kbd>Shift</kbd> (or press <kbd>Shift</kbd>+<kbd>Enter</kbd>) to hide everything that looks the same, like every "Sponsored" post in a feed.</li>
+        <li>Hid the wrong thing? Press <kbd class="undo-key">Ctrl+Z</kbd> or click <strong>Undo</strong>.</li>
+      </ul>
+    </section>
+
+    <section class="card" aria-labelledby="back">
+      <h2 id="back">Getting things back</h2>
+      <ul>
+        <li>The toolbar popup lists what's hidden on the current site. Click <strong>Show</strong> to bring one back.</li>
+        <li>Each item can apply to <strong>this site</strong>, the <strong>whole domain</strong>, or <strong>just this page</strong>.</li>
+        <li>Switch off <strong>Hide things on this site</strong> to pause Unsee on one site, or use the main switch to turn it off everywhere.</li>
+      </ul>
+    </section>
+
+    <p class="muted">Everything you hide is stored only in this browser. Unsee has no account, no tracking and sends nothing anywhere.</p>
+
+    <div class="actions">
+      <a class="primary" href="options.html">Open settings</a>
+      <a class="coffee" href="https://www.buymeacoffee.com/deityhub" target="_blank" rel="noopener">☕ Support me</a>
+    </div>
+  </div>
+  <script type="module" src="welcome.js"></script>
+</body>
+</html>

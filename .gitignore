@@ -1,2 +1,6 @@
 .DS_Store
 dist/
+.env
+node_modules/
+test-results/
+playwright-report/
