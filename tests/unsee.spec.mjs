@@ -289,6 +289,17 @@ test('keyboard only: ← → move between neighbours, Shift+Enter hides all simi
   expect((await storage(worker)).localhost[0].label).toMatch(/^All 2 like/);
 });
 
+test.describe('in a narrow desktop window', () => {
+  // The picker bar spans most of the top here, like it does with wider fonts (e.g. on Linux).
+  test.use({ browserOptions: { viewport: { width: 760, height: 600 } } });
+
+  test('the picker bar never blocks clicking what is underneath it', async ({ worker, page }) => {
+    await pick(worker, page);
+    await page.click('#banner'); // under the bar's text: the click goes through to the page
+    await expect(page.locator('#banner')).toBeHidden();
+  });
+});
+
 test.describe('on a touch screen', () => {
   test.use({ browserOptions: { isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } } });
 

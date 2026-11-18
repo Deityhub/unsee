@@ -254,16 +254,17 @@ function start(fromOtherFrame = false) {
       .box { display: none; background: color-mix(in srgb, var(--c) 20%, transparent); outline: 2px solid var(--c); }
       .label { display: none; background: var(--c); color: var(--t); padding: 1px 6px; border-radius: 3px;
                max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .bar { top: 12px; right: 12px; max-width: calc(100vw - 24px); flex-wrap: wrap; pointer-events: auto; }
+      /* Only the bar's buttons (and touch grip) catch clicks and taps; its text, padding and gaps let them
+         through, so the bar never stops you picking whatever is underneath it. */
+      .bar { top: 12px; right: 12px; max-width: calc(100vw - 24px); flex-wrap: wrap; pointer-events: none; }
+      button, .grip { pointer-events: auto; }
       .touch, .grip { display: none; }
       .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       /* Touch screens (no hover). Nothing selected: a small pill (Undo, Cancel). Something selected: all the
          buttons. Both can be dragged by the grip; placeBar() positions them. */
       @media (hover: none) {
         .keys, .label { display: none !important; }
-        /* Only the buttons and grip catch taps; taps on the bar's gaps reach the page underneath. */
-        .bar { font-size: 13px; padding: 4px; gap: 4px; justify-content: center; pointer-events: none; }
-        button, .grip { pointer-events: auto; }
+        .bar { font-size: 13px; padding: 4px; gap: 4px; justify-content: center; }
         button { padding: 7px 10px; }
         .grip { display: inline-block; padding: 6px 4px; color: #9ca3af; font-size: 16px; touch-action: none; }
         .bar.selected .touch { display: inline-block; }
