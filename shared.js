@@ -4,6 +4,7 @@
 // Older versions stored bare selector strings; entryOf() reads both.
 
 export const ENABLED_KEY = 'unsee:enabled';
+export const PAUSED_KEY = 'unsee:paused'; // hostnames where Unsee is paused
 export const COLOR_KEY = 'unsee:color';
 export const DEFAULT_COLOR = '#dc2626';
 
@@ -45,6 +46,13 @@ export function hiddenRows(host, list) {
     li.append(name, btn);
     return li;
   });
+}
+
+export const pausedHosts = async () => (await store.get(PAUSED_KEY))[PAUSED_KEY] || [];
+
+export async function setPaused(host, paused) {
+  const others = (await pausedHosts()).filter(h => h !== host);
+  await store.set({ [PAUSED_KEY]: paused ? [...others, host] : others });
 }
 
 // The keyboard shortcut the user has set for the picker ('' if none), e.g. "Alt+Shift+U" or "⌥⇧U".

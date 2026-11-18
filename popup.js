@@ -1,4 +1,4 @@
-import { bindSettings, hiddenRows, pickerShortcut, saveHidden } from './shared.js';
+import { bindSettings, hiddenRows, pausedHosts, pickerShortcut, saveHidden, setPaused } from './shared.js';
 
 const $ = s => document.querySelector(s);
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -6,9 +6,29 @@ const host = tab?.url ? new URL(tab.url).hostname : '';
 
 $('#host').textContent = host || 'This page';
 
-bindSettings($('#enabled'), $('#color'), enabled => {
-  $('#pick').disabled = !enabled;
-  $('#off').hidden = enabled;
+// Unsee hides things here only when it's on (global switch) and not paused on this site.
+let enabled = true;
+let paused = (await pausedHosts()).includes(host);
+
+function refresh() {
+  $('#pick').disabled = !enabled || paused;
+  $('#site').checked = !paused;
+  $('#site').disabled = !enabled;
+  $('#off').hidden = enabled && !paused;
+  $('#off').textContent = !enabled
+    ? 'Unsee is off. Everything you hid is visible again until you switch it back on.'
+    : 'Paused on this site. Everything hidden here is visible until you switch it back on.';
+}
+
+$('#site-row').hidden = !host; // browser pages (new tab, settings) have no site to pause
+$('#site').onchange = () => {
+  paused = !$('#site').checked;
+  setPaused(host, paused);
+  refresh();
+};
+bindSettings($('#enabled'), $('#color'), on => {
+  enabled = on;
+  refresh();
 });
 
 // If the picker is already open on this tab, the button cancels it instead.

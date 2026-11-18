@@ -29,13 +29,15 @@ HOW IT WORKS
 • Use the ↑ and ↓ arrow keys to grow the selection to the surrounding container, or shrink it back.
 • Click to hide it. Hide as many things as you like, then press Esc or Cancel.
 • Faster: press Alt+Shift+U to start picking, or right-click anything and choose "Hide this element".
+• Hold Shift to hide every element like the one under your cursor at once, like all the "Sponsored" cards in a feed. Unsee shows you each match and how many before you click.
 
 STAYS HIDDEN
-Hidden elements are remembered per website and hidden again as soon as the page loads, including content that appears later as you scroll.
+Hidden elements are remembered per website and hidden before the page even appears, including content that loads later as you scroll. Unsee prefers the stable markers sites put on their elements, so hides keep working when a site updates its styling.
 
 EASY TO UNDO
 • Hid the wrong thing? Click Undo (or press Ctrl+Z / ⌘Z) straight away.
 • The popup lists everything hidden on the current site by name, like “Sneaker mega sale…”. Click "Show" to bring one back.
+• Need everything back on one site for a while? Pause Unsee just there. A small "II" badge shows it's paused.
 • Switch Unsee off to see every page as it really is. Switch it back on and everything is hidden again. An OFF badge on the icon reminds you it's off.
 • The settings page lists every site you've changed, so you can clean up in one place.
 
@@ -74,6 +76,7 @@ Choose the highlight color used while picking.
 | Permission | Justification |
 |---|---|
 | `storage` | Saves the list of elements the user chose to hide (per website), the on/off setting and the highlight color, so they persist between visits. Stored locally with chrome.storage.local; nothing is synced or sent anywhere. |
+| `scripting` | Inserts the user's saved "hide" CSS rules into a tab as soon as it starts loading, so hidden elements don't flash on screen before the content script runs. Only the user's own rules for that site are inserted; no scripts are injected. |
 | `contextMenus` | Adds one item, "Hide this element", to the right-click menu, so the user can hide the element they right-clicked without opening the picker. |
 | Host permission `<all_urls>` | The user can hide elements on any website they visit, and those elements must be hidden again automatically as soon as the page loads. That requires the content script to run on every page. The script only reads the user's own saved list for the current site and adds a CSS rule to hide those elements; it does not read, collect or transmit page content. |
 
