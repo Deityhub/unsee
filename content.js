@@ -97,7 +97,7 @@ const unhide = selector => update(list => list.filter(e => selectorOf(e) !== sel
 const UI_CSS = `
   :host { all: initial; }
   div { position: fixed; z-index: 2147483647; box-sizing: border-box; font: 12px/1.5 system-ui, -apple-system, sans-serif; }
-  .bar { display: flex; align-items: center; gap: 8px; background: #111; color: #fff;
+  .bar { display: flex; align-items: center; gap: 8px; background: #111; color: #fff; cursor: default;
          padding: 6px 6px 6px 12px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
   button { font: inherit; font-weight: 600; cursor: pointer; border: 0; border-radius: 5px;
            padding: 4px 10px; background: #fff; color: #111; }
@@ -131,6 +131,10 @@ const OFF_MESSAGE = 'Unsee is off. Turn it on from the toolbar icon first.';
 const BLOCKED = ['click', 'dblclick', 'auxclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup'];
 let ui, box, label, undoButton, target, trail = [], undoStack = [];
 
+// While picking, everything that can be hidden shows a pointer cursor (empty space outside <body> doesn't).
+const pointerCursor = document.createElement('style');
+pointerCursor.textContent = 'body, body * { cursor: pointer !important; }';
+
 // Black label text on light colors, white on dark ones (input is #rrggbb from <input type=color>).
 function textColorFor(hex) {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -161,7 +165,7 @@ function start() {
   [undoButton] = root.querySelectorAll('button');
   undoButton.onclick = undo;
   root.querySelectorAll('button')[1].onclick = stop;
-  document.documentElement.appendChild(ui);
+  document.documentElement.append(pointerCursor, ui);
   const picker = ui; // keep a reference: `ui` may be cleared by Esc before the color loads
   chrome.storage.local.get(COLOR_KEY).then(r => {
     const color = r[COLOR_KEY] || DEFAULT_COLOR;
@@ -181,6 +185,7 @@ function stop() {
   removeEventListener('keydown', onKey, true);
   removeEventListener('scroll', draw, true);
   ui.remove();
+  pointerCursor.remove();
   ui = target = null;
   trail = [];
   undoStack = [];
