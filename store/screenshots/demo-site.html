@@ -1,0 +1,87 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>The Daily Ledger</title>
+  <script src="stub.js"></script>
+  <script src="content.js"></script>
+  <style>
+    /* Page fills the frame and the cookie banner is the last row. (Not position: fixed:
+       headless Chrome skips text in fixed elements inside iframes when screenshotting.) */
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+           font: 16px/1.6 Georgia, 'Times New Roman', serif; color: #1f2328; background: #fff; }
+    main { flex: 1; overflow: hidden; }
+    .promo-bar { background: #fde047; color: #422006; font: 600 14px/1 system-ui, sans-serif; text-align: center; padding: 11px; }
+    .promo-bar b { background: #422006; color: #fde047; padding: 4px 10px; border-radius: 4px; margin-left: 10px; }
+    header { border-bottom: 1px solid #e5e7eb; padding: 14px 40px 0; }
+    .masthead { font-size: 34px; font-weight: 700; letter-spacing: -.02em; }
+    nav { display: flex; gap: 22px; font: 500 13px/1 system-ui, sans-serif; color: #57606a; padding: 12px 0; text-transform: uppercase; letter-spacing: .04em; }
+    main { display: grid; grid-template-columns: 1fr 300px; gap: 40px; padding: 26px 40px; }
+    .kicker { font: 700 12px/1 system-ui, sans-serif; color: #b91c1c; text-transform: uppercase; letter-spacing: .08em; }
+    h1 { font-size: 34px; line-height: 1.2; margin: 10px 0 8px; }
+    .byline { font: 13px system-ui, sans-serif; color: #6b7280; margin-bottom: 16px; }
+    .hero { height: 190px; border-radius: 6px; background: linear-gradient(180deg, #7dd3fc 0%, #38bdf8 45%, #0369a1 100%); position: relative; overflow: hidden; }
+    .hero::after { content: ''; position: absolute; left: -10%; right: -10%; bottom: -60px; height: 120px; border-radius: 50%; background: #075985; }
+    p { margin: 14px 0; }
+    #sponsored { border-radius: 8px; padding: 18px; background: linear-gradient(135deg, #f43f5e, #f97316); color: #fff; font-family: system-ui, sans-serif; }
+    #sponsored small { opacity: .8; text-transform: uppercase; font-size: 11px; letter-spacing: .08em; }
+    #sponsored strong { display: block; font-size: 24px; line-height: 1.15; margin: 8px 0; }
+    #sponsored span { display: inline-block; background: #fff; color: #be123c; font-weight: 700; padding: 7px 14px; border-radius: 999px; margin-top: 6px; font-size: 13px; }
+    .trending { margin-top: 22px; font-family: system-ui, sans-serif; }
+    .trending h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 8px; }
+    .trending ol { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; color: #374151; }
+    .trending li { margin-bottom: 8px; }
+    .cookie-banner { flex: none; background: #111827; color: #f9fafb; padding: 16px 40px;
+                     display: flex; align-items: center; gap: 20px; font: 14px/1.4 system-ui, sans-serif; box-shadow: 0 -4px 16px rgba(0,0,0,.2); }
+    .cookie-banner p { margin: 0; flex: 1; }
+    .cookie-banner b { background: #22c55e; color: #052e16; padding: 9px 16px; border-radius: 6px; white-space: nowrap; }
+    .cookie-banner i { font-style: normal; border: 1px solid #6b7280; padding: 8px 14px; border-radius: 6px; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div class="promo-bar">Get unlimited access for just $1 a week <b>Subscribe now</b></div>
+  <header>
+    <div class="masthead">The Daily Ledger</div>
+    <nav><span>World</span><span>Politics</span><span>Business</span><span>Science</span><span>Climate</span><span>Culture</span><span>Opinion</span></nav>
+  </header>
+  <main>
+    <article>
+      <div class="kicker">Climate</div>
+      <h1>Ocean cleanup crews pull a record haul of plastic from the Pacific</h1>
+      <div class="byline">By Ana Ruiz · 6 min read</div>
+      <div class="hero"></div>
+      <p>Volunteers and engineers working off the coast spent eleven weeks guiding a floating barrier through one of the densest patches of debris on the planet, recovering more material in a single season than in the previous three combined.</p>
+      <p>The team credits a redesigned net that lets fish slip through while trapping fragments as small as a fingernail. Each load is sorted on deck, logged, and shipped to recyclers on shore.</p>
+    </article>
+    <aside>
+      <div id="sponsored">
+        <small>Sponsored</small>
+        <strong>Sneaker mega sale: 70% off today only!</strong>
+        Free shipping on every order.
+        <br><span>Shop now →</span>
+      </div>
+      <div class="trending">
+        <h3>Trending</h3>
+        <ol>
+          <li>City council approves new riverside park</li>
+          <li>The quiet return of the paper map</li>
+          <li>Scientists name 12 new deep-sea species</li>
+          <li>Inside the race to build a better battery</li>
+        </ol>
+      </div>
+    </aside>
+  </main>
+  <div class="cookie-banner">
+    <p>We value your privacy. We and our 847 partners use cookies to personalise ads and measure performance.</p>
+    <i>Manage options</i><b>Accept all</b>
+  </div>
+  <script>
+    // demo-site.html?pick=<id>: open the real picker and hover that element
+    const pick = new URLSearchParams(location.search).get('pick');
+    if (pick) {
+      window.__msg('pick', {}, () => {});
+      document.getElementById(pick).dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+    }
+  </script>
+</body>
+</html>

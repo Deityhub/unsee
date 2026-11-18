@@ -1,0 +1,36 @@
+# Builds and checks Unsee on every PR into dev/main and every push to dev.
+# Nothing is published from here; see release.yml.
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check version logic
+        run: scripts/test-next-version.sh
+
+      - name: Build packages
+        run: scripts/package.sh
+
+      - name: Lint Firefox package
+        run: npx --yes web-ext@10.8.0 lint --source-dir dist/firefox
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsee-packages
+          path: dist/*.zip
