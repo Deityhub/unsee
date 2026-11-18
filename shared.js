@@ -67,17 +67,21 @@ export async function moveItem(item, scope, { host, path, domain }) {
 }
 
 // <li> rows for hidden items: readable label (selector on hover) and a Show button.
-// With `here` ({ host, path, domain } of the current tab) each row also gets a scope menu; without it,
-// page-only hides are tagged with their path.
+// With `here` ({ host, path, domain, missing } of the current tab) each row also gets a scope menu, and
+// items in `missing` (a Set of selectors) are tagged "Not on this page"; without it, page-only hides are
+// tagged with their path.
 export function hiddenRows(items, here) {
   return items.map(item => {
     const { selector, label, path } = item.entry;
     const li = document.createElement('li');
+    const info = document.createElement('div'); // the name, with any tag on a line below it
+    info.className = 'info';
     const name = document.createElement('span');
     name.className = 'name';
     name.textContent = label;
     name.title = selector;
-    li.append(name);
+    info.append(name);
+    li.append(info);
 
     if (here) {
       const scope = document.createElement('select');
@@ -90,12 +94,20 @@ export function hiddenRows(items, here) {
       scope.title = `This site: ${here.host}\nWhole domain: ${keyName(`*.${here.domain}`)}\nThis page: ${here.path}`;
       scope.onchange = () => moveItem(item, scope.value, here);
       li.append(scope);
-    } else if (path) {
+    }
+    if (here?.missing?.has(selector)) {
+      const tag = document.createElement('span');
+      tag.className = 'tag missing';
+      tag.textContent = 'Not on this page';
+      tag.title = "Nothing on this page matches it right now. It may appear later (for example after scrolling), "
+        + "or the site may have changed. If it's no longer needed, click Show to remove it.";
+      info.append(tag);
+    } else if (!here && path) {
       const tag = document.createElement('span');
       tag.className = 'tag';
       tag.textContent = `only ${path}`;
       tag.title = `Only hidden on ${path}`;
-      li.append(tag);
+      info.append(tag);
     }
 
     const btn = document.createElement('button');
@@ -119,4 +131,80 @@ export async function setPaused(host, paused) {
 export async function pickerShortcut() {
   const commands = await chrome.commands.getAll();
   return commands.find(c => c.name === 'toggle-picker')?.shortcut || '';
+}
+
+// ---- Backups (settings page) ----------------------------------------------
+// A backup file is { app: "unsee", format: 1, exportedAt, data: { <storage key>: value } }.
+// Importing is a trust boundary (the file can come from anywhere), so every value is checked and
+// anything unexpected is skipped, never stored.
+const BACKUP_FORMAT = 1;
+// Same check as content.js: a stored selector must stay one selector (no unescaped { } ; @).
+const isSafeSelector = s => typeof s === 'string' && !/[{};@]/.test(s.replace(/\\[\s\S]/g, ''));
+const HOST = /^[a-z0-9.-]{1,253}$/i;
+const SITE_KEY = /^(\*\.)?[a-z0-9.-]{0,253}$/i; // "news.example.com", "*.example.com", or "" (local files)
+const MAX_ENTRIES = 5000; // per site
+
+export async function exportBackup() {
+  const { [ENABLED_KEY]: _onOff, ...data } = await store.get(null); // the on/off switch isn't backed up
+  return JSON.stringify({ app: 'unsee', format: BACKUP_FORMAT, exportedAt: new Date().toISOString(), data }, null, 2);
+}
+
+// Returns { sites: { key: entries }, paused: [hosts], color?, skipped } or throws an Error with a readable message.
+export function parseBackup(text) {
+  let file;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    throw new Error("That file isn't an Unsee backup (it isn't valid JSON).");
+  }
+  if (file?.app !== 'unsee' || typeof file.data !== 'object' || file.data === null || Array.isArray(file.data)) {
+    throw new Error("That file isn't an Unsee backup.");
+  }
+  if (file.format !== BACKUP_FORMAT) throw new Error('This backup was made by a newer version of Unsee. Update Unsee and try again.');
+
+  const result = { sites: {}, paused: [], skipped: 0 };
+  for (const [key, value] of Object.entries(file.data)) {
+    if (key === PAUSED_KEY) {
+      if (Array.isArray(value)) result.paused = value.filter(h => typeof h === 'string' && HOST.test(h));
+    } else if (key === COLOR_KEY) {
+      if (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)) result.color = value;
+    } else if (!key.startsWith('unsee:') && SITE_KEY.test(key) && Array.isArray(value)) {
+      const entries = [];
+      for (const raw of value.slice(0, MAX_ENTRIES)) {
+        const e = entryOf(raw);
+        const ok = typeof e?.selector === 'string' && e.selector.length <= 2000 && isSafeSelector(e.selector)
+          && (e.path === undefined || (typeof e.path === 'string' && e.path.startsWith('/') && e.path.length <= 2000));
+        if (!ok) { result.skipped++; continue; }
+        const label = typeof e.label === 'string' && e.label.length <= 200 ? e.label : e.selector.slice(0, 200);
+        entries.push(e.path ? { selector: e.selector, label, path: e.path } : { selector: e.selector, label });
+      }
+      result.skipped += Math.max(0, value.length - MAX_ENTRIES);
+      if (entries.length) result.sites[key] = entries;
+    } else if (!key.startsWith('unsee:')) {
+      result.skipped++; // other "unsee:" settings (like the on/off switch) are left as they are, silently
+    }
+  }
+  return result;
+}
+
+// Adds a parsed backup to what's already stored. Nothing is removed; duplicates are skipped.
+// Returns how many hides were added.
+export async function importBackup({ sites, paused, color }) {
+  const current = await store.get([...Object.keys(sites), PAUSED_KEY]);
+  const changes = {};
+  let added = 0;
+  for (const [key, entries] of Object.entries(sites)) {
+    const list = (current[key] || []).map(entryOf);
+    for (const e of entries) {
+      if (!list.some(x => sameEntry(x, e))) {
+        list.push(e);
+        added++;
+      }
+    }
+    changes[key] = list;
+  }
+  changes[PAUSED_KEY] = [...new Set([...(current[PAUSED_KEY] || []), ...paused])];
+  if (color) changes[COLOR_KEY] = color;
+  await store.set(changes);
+  return added;
 }

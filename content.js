@@ -444,9 +444,19 @@ function registrableDomain() {
   return host;
 }
 
+function matchesSomething(selector) {
+  try {
+    return isSafeSelector(selector) && document.querySelector(selector) !== null;
+  } catch {
+    return false; // not a valid selector (e.g. saved by a browser with different CSS support)
+  }
+}
+
 // ---- Messages from the popup, background and other frames -----------------
 chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
   if (msg === 'registrable-domain') return isTop && respond(registrableDomain());
+  // Popup: which of these selectors match nothing on this page right now (hidden elements still count).
+  if (msg?.type === 'missing') return isTop && respond(msg.selectors.filter(s => !matchesSomething(s)));
   if (msg === 'pick') start();
   else if (msg === 'cancel') stop();
   else if (msg === 'toggle-pick') ui ? stop() : start(); // keyboard shortcut

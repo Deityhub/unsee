@@ -1,4 +1,7 @@
-import { bindSettings, entryOf, hiddenRows, isSiteKey, keyName, PAUSED_KEY, pickerShortcut, saveHidden, setPaused } from './shared.js';
+import {
+  bindSettings, entryOf, exportBackup, hiddenRows, importBackup, isSiteKey, keyName, parseBackup, PAUSED_KEY,
+  pickerShortcut, saveHidden, setPaused,
+} from './shared.js';
 
 const $ = s => document.querySelector(s);
 
@@ -62,6 +65,35 @@ async function render() {
     }
   };
 }
+
+// ---- Backup ----------------------------------------------------------------
+function backupMessage(text, isError = false) {
+  $('#backup-msg').textContent = text;
+  $('#backup-msg').className = isError ? 'error' : 'muted';
+}
+
+$('#export').onclick = async () => {
+  const url = URL.createObjectURL(new Blob([await exportBackup()], { type: 'application/json' }));
+  const link = Object.assign(document.createElement('a'), { href: url, download: `unsee-backup-${new Date().toISOString().slice(0, 10)}.json` });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  backupMessage('Backup saved to your downloads.');
+};
+
+$('#import').onclick = () => $('#import-file').click();
+$('#import-file').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = ''; // so choosing the same file again still triggers a change
+  if (!file) return;
+  try {
+    const backup = parseBackup(await file.text());
+    const added = await importBackup(backup);
+    const skipped = backup.skipped ? ` ${backup.skipped} invalid item${backup.skipped === 1 ? ' was' : 's were'} skipped.` : '';
+    backupMessage(`Imported ${added} new hidden item${added === 1 ? '' : 's'}.${skipped}`);
+  } catch (err) {
+    backupMessage(err.message, true);
+  }
+};
 
 chrome.storage.onChanged.addListener(render);
 render();

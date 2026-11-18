@@ -14,7 +14,7 @@
     section { border: 1px solid var(--line); border-radius: 12px; padding: 4px 20px; margin-bottom: 20px; }
     section > h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 16px 0 4px; }
     .setting { padding: 14px 0; border-bottom: 1px solid var(--line); }
-    .setting:last-child { border-bottom: 0; }
+    .setting:last-child, .setting:has(+ #backup-msg) { border-bottom: 0; }
     .setting strong { display: block; font-weight: 600; }
     .setting small { color: var(--muted); font-size: 13px; }
     .site { padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -24,6 +24,10 @@
     #reset { margin: 8px 0 16px; }
     .support { padding: 16px 0; }
     .support p { margin: 0 0 12px; }
+    #backup-msg { margin: 0 0 14px; font-size: 13px; }
+    #backup-msg:empty { display: none; }
+    #backup-msg.error { color: var(--accent); }
+    .title a { color: var(--accent); }
     .pause-note { margin: 0 0 4px; font-size: 13px; }
     #paused { margin-bottom: 12px; }
     .tag { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 6px; }
@@ -36,7 +40,7 @@
       <img src="icons/icon-128.png" alt="">
       <div>
         <h1>Unsee</h1>
-        <div class="muted">Hide any element on any page.</div>
+        <div class="muted">Hide any element on any page. <a href="welcome.html">How to use Unsee</a></div>
       </div>
     </div>
 
@@ -68,6 +72,21 @@
       <div id="sites"></div>
       <p id="none" class="muted">Nothing hidden yet. Open the Unsee popup on any page and pick an element to hide.</p>
       <button id="reset" class="link" hidden>Show everything on every site</button>
+    </section>
+
+    <section aria-labelledby="backup-title">
+      <h2 id="backup-title">Backup</h2>
+      <div class="row setting">
+        <span><strong>Export</strong><small>Save everything you've hidden, your paused sites and highlight color to a file,
+          to keep or to move to another browser.</small></span>
+        <button id="export" class="ghost">Export</button>
+      </div>
+      <div class="row setting">
+        <span><strong>Import</strong><small>Add the hides from a backup file. Nothing you already have is removed.</small></span>
+        <button id="import" class="ghost">Import</button>
+        <input type="file" id="import-file" accept=".json,application/json" hidden>
+      </div>
+      <p id="backup-msg" role="status"></p>
     </section>
 
     <section aria-labelledby="support">
