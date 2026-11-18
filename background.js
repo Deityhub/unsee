@@ -40,6 +40,11 @@ chrome.commands.onCommand.addListener(async command => {
   if (tab) send(tab.id, 'toggle-pick');
 });
 
+// First install: open the welcome page that explains how to use Unsee (not on updates).
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
+});
+
 // Menu items survive restarts, so they're created once per install/update.
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {

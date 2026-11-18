@@ -12,7 +12,7 @@ Unsee saves the following in your browser's local extension storage:
 - whether Unsee is switched on or off, and the list of websites where you paused it
 - the highlight color you picked
 
-This data never leaves your browser. It is not synced to other devices, not sent to us, and not shared with anyone. It is deleted when you remove it in Unsee's popup or settings page, or when you uninstall the extension.
+This data never leaves your browser. It is not synced to other devices, not sent to us, and not shared with anyone. If you use **Export** in Unsee's settings, a copy is saved as a file on your computer, where you choose; Unsee does nothing else with it. It is deleted when you remove it in Unsee's popup or settings page, or when you uninstall the extension.
 
 ## What Unsee does not do
 

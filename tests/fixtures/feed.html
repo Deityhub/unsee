@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Test feed</title></head>
+<body style="font: 16px system-ui; margin: 20px">
+  <div id="banner" class="banner">Subscribe banner</div>
+  <div class="feed">
+    <article class="post">Normal one</article>
+    <article class="post promoted sc-bdVaJa">Sponsored one</article>
+    <article class="post">Normal two</article>
+    <article class="post promoted sc-htpNat">Sponsored two</article>
+  </div>
+  <div data-testid="newsletter" class="css-1x2y3z">Newsletter box</div>
+  <!-- A cross-site iframe: the test page is on localhost, the frame on 127.0.0.1 -->
+  <iframe id="embed" style="width: 420px; height: 120px; border: 1px solid #999"></iframe>
+  <script>document.getElementById('embed').src = `http://127.0.0.1:${location.port}/frame.html`;</script>
+</body>
+</html>

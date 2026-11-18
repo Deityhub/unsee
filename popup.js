@@ -59,7 +59,11 @@ $('#settings').onclick = () => chrome.runtime.openOptionsPage();
 
 async function render() {
   const items = await itemsFor(host, path); // this site, its whole-domain hides, and this page's
-  $('#list').replaceChildren(...hiddenRows(items, { host, path, domain }));
+  // Ask the page which ones match nothing right now, to tag them "Not on this page".
+  const selectors = items.map(i => i.entry.selector);
+  const reply = await chrome.tabs.sendMessage(tab.id, { type: 'missing', selectors }, { frameId: 0 }).catch(() => null);
+  const missing = new Set(Array.isArray(reply) ? reply : []); // no answer (e.g. browser pages): tag nothing
+  $('#list').replaceChildren(...hiddenRows(items, { host, path, domain, missing }));
   $('#empty').hidden = items.length > 0;
   $('#clear').hidden = items.length === 0;
 }

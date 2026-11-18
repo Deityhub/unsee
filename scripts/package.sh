@@ -13,7 +13,7 @@
 set -e
 cd "$(dirname "$0")/.."
 
-FILES="manifest.json background.js content.js popup.html popup.js options.html options.js shared.js ui.css icons"
+FILES="manifest.json background.js content.js popup.html popup.js options.html options.js welcome.html welcome.js shared.js ui.css icons"
 export FIREFOX_ID="unsee@deityhub" # permanent once published on addons.mozilla.org
 export VERSION
 

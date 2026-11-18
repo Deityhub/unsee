@@ -38,7 +38,7 @@ Hidden elements are remembered and hidden before the page even appears, includin
 
 EASY TO UNDO
 • Hid the wrong thing? Click Undo (or press Ctrl+Z / ⌘Z) straight away.
-• The popup lists everything hidden on the current site by name, like “Sneaker mega sale…”. Click "Show" to bring one back.
+• The popup lists everything hidden on the current site by name, like “Sneaker mega sale…”. Click "Show" to bring one back. Items that no longer match anything on the page are marked, so you can tidy up after a site redesign.
 • Need everything back on one site for a while? Pause Unsee just there. A small "II" badge shows it's paused.
 • Switch Unsee off to see every page as it really is. Switch it back on and everything is hidden again. An OFF badge on the icon reminds you it's off.
 • The settings page lists every site you've changed, so you can clean up in one place.
@@ -47,7 +47,7 @@ PRIVATE BY DESIGN
 Unsee has no account, no analytics and no servers. Everything you hide is stored only in your browser and never leaves your device.
 
 MAKE IT YOURS
-Choose the highlight color used while picking.
+Choose the highlight color used while picking. Export everything to a backup file and import it in another browser.
 ```
 
 **Search terms / keywords** (Edge allows up to 7, Safari is a 100-char comma list):

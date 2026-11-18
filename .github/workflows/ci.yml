@@ -20,6 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - name: Check version logic
         run: scripts/test-next-version.sh
@@ -29,6 +30,22 @@ jobs:
 
       - name: Lint Firefox package
         run: npx --yes web-ext@10.8.0 lint --source-dir dist/firefox
+
+      - name: Install test tools
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      # Loads the built extension (dist/chrome) into Chromium and drives it on local test pages.
+      - name: End-to-end tests
+        run: npx playwright test
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         with:
