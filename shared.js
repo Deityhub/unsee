@@ -1,6 +1,8 @@
 // Shared by popup.js and options.js. content.js and background.js keep their own copy of the keys.
-// Storage layout: one key per hostname -> [{ selector, label }], plus "unsee:*" settings
-// (the "unsee:" prefix can't clash with a hostname, hostnames never contain ':').
+// Storage layout (same as content.js):
+//   "news.example.com" -> [{ selector, label, path? }]   hides for that site (path: only on that page)
+//   "*.example.com"    -> [{ selector, label }]          hides for example.com and all its subdomains
+//   "unsee:*"          -> settings (this prefix can't clash with a hostname, hostnames never contain ':')
 // Older versions stored bare selector strings; entryOf() reads both.
 
 export const ENABLED_KEY = 'unsee:enabled';
@@ -10,7 +12,7 @@ export const DEFAULT_COLOR = '#dc2626';
 
 const store = chrome.storage.local;
 
-const entryOf = e => (typeof e === 'string' ? { selector: e, label: e } : e);
+export const entryOf = e => (typeof e === 'string' ? { selector: e, label: e } : e);
 
 export const isSiteKey = key => !key.startsWith('unsee:');
 
@@ -29,21 +31,79 @@ export async function bindSettings(enabledInput, colorInput, onToggle = () => {}
   colorInput.oninput = () => store.set({ [COLOR_KEY]: colorInput.value });
 }
 
-// <li> rows for one site's hidden elements: readable label (selector on hover) and a Show button.
-export function hiddenRows(host, list) {
-  const entries = list.map(entryOf);
-  return entries.map(({ selector, label }) => {
+// The keys that cover a host: its own, plus "*.domain" keys for it and each parent domain (same as content.js).
+const keysFor = h => [h, ...h.split('.').map((_, i, parts) => '*.' + parts.slice(i).join('.')).filter((k, i) => i === 0 || k.split('.').length > 2)];
+
+const sameEntry = (a, b) => a.selector === b.selector && (a.path || '') === (b.path || '');
+const listAt = async key => ((await store.get(key))[key] || []).map(entryOf);
+
+// Where a stored hide applies: 'site', 'domain' or 'page'.
+export const scopeOf = ({ key, entry }) => (key.startsWith('*.') ? 'domain' : entry.path ? 'page' : 'site');
+
+// Readable name for a storage key: "news.example.com", or "example.com and subdomains".
+export const keyName = key => (key.startsWith('*.') ? `${key.slice(2)} and subdomains` : key || 'Local files');
+
+// Every hide that applies on this page, as { key, entry } items.
+export async function itemsFor(host, path) {
+  const keys = keysFor(host);
+  const r = await store.get(keys);
+  return keys.flatMap(key =>
+    (r[key] || []).map(entryOf).filter(e => !e.path || e.path === path).map(entry => ({ key, entry })));
+}
+
+export async function removeItem({ key, entry }) {
+  await saveHidden(key, (await listAt(key)).filter(e => !sameEntry(e, entry)));
+}
+
+// Moves a hide to another scope: this site, the whole domain, or only this page.
+// `here` is the current tab: { host, path, domain } (domain from the content script's cookie check).
+export async function moveItem(item, scope, { host, path, domain }) {
+  await removeItem(item);
+  const key = scope === 'domain' ? `*.${domain}` : host;
+  const { path: _old, ...rest } = item.entry;
+  const entry = scope === 'page' ? { ...rest, path } : rest;
+  const list = await listAt(key);
+  if (!list.some(e => sameEntry(e, entry))) await saveHidden(key, [...list, entry]);
+}
+
+// <li> rows for hidden items: readable label (selector on hover) and a Show button.
+// With `here` ({ host, path, domain } of the current tab) each row also gets a scope menu; without it,
+// page-only hides are tagged with their path.
+export function hiddenRows(items, here) {
+  return items.map(item => {
+    const { selector, label, path } = item.entry;
     const li = document.createElement('li');
     const name = document.createElement('span');
     name.className = 'name';
     name.textContent = label;
     name.title = selector;
+    li.append(name);
+
+    if (here) {
+      const scope = document.createElement('select');
+      scope.className = 'scope';
+      scope.setAttribute('aria-label', `Where to hide ${label}`);
+      for (const [value, text] of [['site', 'This site'], ['domain', 'Whole domain'], ['page', 'This page']]) {
+        scope.add(new Option(text, value));
+      }
+      scope.value = scopeOf(item);
+      scope.title = `This site: ${here.host}\nWhole domain: ${keyName(`*.${here.domain}`)}\nThis page: ${here.path}`;
+      scope.onchange = () => moveItem(item, scope.value, here);
+      li.append(scope);
+    } else if (path) {
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = `only ${path}`;
+      tag.title = `Only hidden on ${path}`;
+      li.append(tag);
+    }
+
     const btn = document.createElement('button');
     btn.className = 'ghost';
     btn.textContent = 'Show';
     btn.setAttribute('aria-label', `Show ${label} again`);
-    btn.onclick = () => saveHidden(host, entries.filter(e => e.selector !== selector));
-    li.append(name, btn);
+    btn.onclick = () => removeItem(item);
+    li.append(btn);
     return li;
   });
 }

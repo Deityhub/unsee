@@ -29,10 +29,12 @@ HOW IT WORKS
 • Use the ↑ and ↓ arrow keys to grow the selection to the surrounding container, or shrink it back.
 • Click to hide it. Hide as many things as you like, then press Esc or Cancel.
 • Faster: press Alt+Shift+U to start picking, or right-click anything and choose "Hide this element".
+• Works inside embedded frames too, like video players and comment widgets.
 • Hold Shift to hide every element like the one under your cursor at once, like all the "Sponsored" cards in a feed. Unsee shows you each match and how many before you click.
 
 STAYS HIDDEN
-Hidden elements are remembered per website and hidden before the page even appears, including content that loads later as you scroll. Unsee prefers the stable markers sites put on their elements, so hides keep working when a site updates its styling.
+Choose where each hide applies: this site, the whole domain (every subdomain, like www. and m.), or just this one page.
+Hidden elements are remembered and hidden before the page even appears, including content that loads later as you scroll. Unsee prefers the stable markers sites put on their elements, so hides keep working when a site updates its styling.
 
 EASY TO UNDO
 • Hid the wrong thing? Click Undo (or press Ctrl+Z / ⌘Z) straight away.

@@ -33,6 +33,9 @@ input[type="color"] { width: 40px; height: 26px; padding: 0; border: 1px solid v
 ul.hidden-list { list-style: none; margin: 0; padding: 0; }
 ul.hidden-list li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 ul.hidden-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ul.hidden-list .scope { flex: none; font: inherit; font-size: 12px; padding: 2px 4px; border: 1px solid var(--line);
+                        border-radius: 6px; background: var(--bg); color: var(--fg); max-width: 104px; }
+ul.hidden-list .tag { flex: none; font-size: 12px; color: var(--muted); }
 
 .coffee { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
           background: #ffdd00; color: #1a1a1a; font-weight: 600; text-decoration: none; }
