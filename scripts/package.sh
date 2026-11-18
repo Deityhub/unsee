@@ -37,6 +37,8 @@ for (const browser of ['chrome', 'firefox']) {
         strict_min_version: '140.0',
         data_collection_permissions: { required: ['none'] },
       },
+      // Firefox for Android only understands data_collection_permissions from version 142.
+      gecko_android: { strict_min_version: '142.0' },
     };
   }
   fs.writeFileSync(path, JSON.stringify(m, null, 2) + '\n');

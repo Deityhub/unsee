@@ -5,7 +5,7 @@
   "scripts": {
     "setup": "playwright install chromium",
     "build": "scripts/package.sh",
-    "lint": "npm run build && npx --yes web-ext@10.8.0 lint --source-dir dist/firefox",
+    "lint": "npm run build && web-ext lint --source-dir dist/firefox --warnings-as-errors",
     "test": "npm run test:version && npm run build && npm run test:e2e",
     "test:version": "scripts/test-next-version.sh",
     "test:e2e": "playwright test",
@@ -14,6 +14,7 @@
     "screenshots": "store/render.sh"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1"
+    "@playwright/test": "1.65.1",
+    "web-ext": "10.8.0"
   }
 }

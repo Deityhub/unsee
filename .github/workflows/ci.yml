@@ -28,13 +28,15 @@ jobs:
       - name: Build packages
         run: scripts/package.sh
 
-      - name: Lint Firefox package
-        run: npx --yes web-ext@10.8.0 lint --source-dir dist/firefox
+      - name: Install dev tools
+        run: npm ci
 
-      - name: Install test tools
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
+      # Mozilla's add-on linter, the same checks addons.mozilla.org runs. Warnings fail the build too.
+      - name: Lint Firefox package
+        run: npx web-ext lint --source-dir dist/firefox --warnings-as-errors
+
+      - name: Install test browser
+        run: npx playwright install --with-deps chromium
 
       # Loads the built extension (dist/chrome) into Chromium and drives it on local test pages.
       - name: End-to-end tests
