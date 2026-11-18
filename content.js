@@ -1,7 +1,10 @@
 // Unsee content script: applies saved hides on load, runs the element picker,
 // and handles the keyboard shortcut and the right-click "Hide this element" menu.
+// Runs in every frame (manifest all_frames), so things inside iframes can be picked too.
+// Each frame uses its own address: a hide inside an embedded video is saved under the video site.
 
 const host = location.hostname;
+const isTop = window === window.top;
 
 // Same keys as shared.js and background.js (content scripts can't import modules).
 const ENABLED_KEY = 'unsee:enabled';
@@ -9,13 +12,23 @@ const PAUSED_KEY = 'unsee:paused'; // hostnames where the user paused Unsee
 const COLOR_KEY = 'unsee:color';
 const DEFAULT_COLOR = '#dc2626';
 
-// A site's list holds { selector, label } entries. Older versions stored bare selector strings.
+// Where hides are stored. Each key holds a list of { selector, label, path? } entries:
+//   "news.example.com"  this site          (+ path: only on that exact page)
+//   "*.example.com"     the whole domain: example.com and every subdomain
+// Older versions stored bare selector strings.
+// The "*." keys that cover a host: www.news.example.com -> *.www.news.example.com, *.news.example.com, *.example.com
+const keysFor = h => [h, ...h.split('.').map((_, i, parts) => '*.' + parts.slice(i).join('.')).filter((k, i) => i === 0 || k.split('.').length > 2)];
 const selectorOf = entry => entry.selector ?? entry;
+const appliesHere = entry => !entry.path || entry.path === location.pathname;
+const KEYS = keysFor(host);
+// A stored selector must stay one selector: no unescaped { } ; @ that would start extra CSS rules.
+// (Selectors made here are escaped; this also catches anything crafted or stored by an older version.)
+const isSafeSelector = s => typeof s === 'string' && !/[{};@]/.test(s.replace(/\\[\s\S]/g, ''));
 
 // ---- Applying hides -------------------------------------------------------
 // One <style> tag; CSS also catches elements added later (infinite scroll, SPAs).
 const style = document.createElement('style');
-let selectors = [];
+const lists = {}; // storage key -> entries, for the keys in KEYS
 let enabled = true; // the global on/off switch
 let paused = false; // paused on this site only
 const active = () => enabled && !paused;
@@ -23,22 +36,45 @@ const active = () => enabled && !paused;
 function apply() {
   // One rule per selector, so a single bad selector can't break the rest.
   // When Unsee is off or paused here, the rules are dropped and everything shows again.
+  const selectors = Object.values(lists).flat().filter(appliesHere).map(selectorOf).filter(isSafeSelector);
   style.textContent = active() ? selectors.map(s => `${s} { display: none !important; }`).join('\n') : '';
   if (!style.isConnected) document.documentElement.appendChild(style);
+  watchPath();
   // Our <style> is in place: background.js can remove the copy it injected before the page drew,
   // and show the pause badge on this tab.
-  chrome.runtime.sendMessage({ type: 'applied', paused: enabled && paused }).catch(() => {});
+  if (isTop) chrome.runtime.sendMessage({ type: 'applied', paused: enabled && paused }).catch(() => {});
 }
 
-chrome.storage.local.get([host, ENABLED_KEY, PAUSED_KEY]).then(r => {
-  selectors = (r[host] || []).map(selectorOf);
+chrome.storage.local.get([...KEYS, ENABLED_KEY, PAUSED_KEY]).then(r => {
+  for (const key of KEYS) lists[key] = r[key] || [];
   enabled = r[ENABLED_KEY] !== false;
   paused = (r[PAUSED_KEY] || []).includes(host);
   apply();
 });
+
+// "This page" hides depend on the address, and single-page apps change it without reloading.
+// So while this site has such a hide, check the address once a second; otherwise no timer runs.
+// ponytail: polling; the Navigation API would avoid it once Firefox supports it.
+let pathTimer = 0;
+function watchPath() {
+  const needed = Object.values(lists).flat().some(e => e.path);
+  if (needed && !pathTimer) {
+    let path = location.pathname;
+    pathTimer = setInterval(() => {
+      if (path === location.pathname) return;
+      path = location.pathname;
+      apply();
+    }, 1000);
+  } else if (!needed && pathTimer) {
+    clearInterval(pathTimer);
+    pathTimer = 0;
+  }
+}
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !(host in changes || ENABLED_KEY in changes || PAUSED_KEY in changes)) return;
-  if (host in changes) selectors = (changes[host].newValue || []).map(selectorOf);
+  if (area !== 'local') return;
+  const keys = KEYS.filter(k => k in changes);
+  if (!keys.length && !(ENABLED_KEY in changes) && !(PAUSED_KEY in changes)) return;
+  for (const key of keys) lists[key] = changes[key].newValue || [];
   if (ENABLED_KEY in changes) enabled = changes[ENABLED_KEY].newValue !== false;
   if (PAUSED_KEY in changes) paused = (changes[PAUSED_KEY].newValue || []).includes(host);
   apply();
@@ -56,8 +92,10 @@ function partFor(node) {
     const value = node.getAttribute(a);
     return value && value.length <= 80 && !/\d{3,}/.test(value);
   });
-  if (attr) return `${node.localName}[${attr}="${CSS.escape(node.getAttribute(attr))}"]`;
-  return node.localName + [...node.classList].filter(c => !GENERATED.test(c)).map(c => '.' + CSS.escape(c)).join('');
+  // The tag is escaped too: HTML allows tags like <x{}y>, which would otherwise smuggle CSS rules in.
+  const tag = CSS.escape(node.localName);
+  if (attr) return `${tag}[${attr}="${CSS.escape(node.getAttribute(attr))}"]`;
+  return tag + [...node.classList].filter(c => !GENERATED.test(c)).map(c => '.' + CSS.escape(c)).join('');
 }
 
 // Shortest selector, walking up from the element, that matches only this element.
@@ -92,7 +130,7 @@ function similarSelectorFor(el) {
     const selector = `${selectorFor(parent)} > ${part}`;
     if (document.querySelectorAll(selector).length > 1) return selector;
   }
-  if (part !== el.localName && document.querySelectorAll(part).length > 1) return part;
+  if (part !== CSS.escape(el.localName) && document.querySelectorAll(part).length > 1) return part;
   return null;
 }
 
@@ -109,23 +147,27 @@ function labelFor(el) {
 // ---- Saving ---------------------------------------------------------------
 let saving = Promise.resolve(); // serialise read-modify-writes so quick clicks don't overwrite each other
 
-function update(change) {
+function update(key, change) {
   saving = saving
     .then(async () => {
-      const list = change((await chrome.storage.local.get(host))[host] || []);
-      await (list.length ? chrome.storage.local.set({ [host]: list }) : chrome.storage.local.remove(host));
+      const list = change((await chrome.storage.local.get(key))[key] || []);
+      await (list.length ? chrome.storage.local.set({ [key]: list }) : chrome.storage.local.remove(key));
     })
     .catch(console.error); // one failed write mustn't block the ones after it
 }
 
-// Saves a hide (storage.onChanged re-applies the <style>) and returns the selector, for undo.
+// Saves a hide for this site (storage.onChanged re-applies the <style>) and returns what undo needs.
 function save(selector, label) {
-  update(list => (list.some(e => selectorOf(e) === selector) ? list : [...list, { selector, label }]));
-  return selector;
+  update(host, list => (list.some(e => selectorOf(e) === selector && !e.path) ? list : [...list, { selector, label }]));
+  return { key: host, selector };
 }
 
 const hide = el => save(selectorFor(el), labelFor(el)); // label first-thing, while it still has a size
-const unhide = selector => update(list => list.filter(e => selectorOf(e) !== selector));
+const unhide = ({ key, selector }) => update(key, list => list.filter(e => selectorOf(e) !== selector || e.path));
+
+// Tell other frames of this tab (through background.js): a picker message to all, or something for the top frame.
+const toAllFrames = msg => chrome.runtime.sendMessage({ type: 'all-frames', msg }).catch(() => {});
+const toTopFrame = msg => chrome.runtime.sendMessage({ type: 'top-frame', msg }).catch(() => {});
 
 // ---- Shared UI bits -------------------------------------------------------
 // Our UI lives in closed shadow roots: page CSS can't restyle it, page JS can't reach in.
@@ -144,7 +186,7 @@ const UI_CSS = `
 `;
 const UNDO_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z';
 
-// Short message at the bottom of the page, with an optional Undo button. Replaces any previous one.
+// Short message at the bottom of the frame, with an optional Undo button. Replaces any previous one.
 let toastEl;
 function toast(text, onUndo) {
   toastEl?.remove();
@@ -167,9 +209,12 @@ const inactiveReason = () =>
   : '';
 
 // ---- Picker ---------------------------------------------------------------
+// The picker opens in every frame at once; only the top frame shows the bar. Undo and Esc work from any
+// frame: iframes report what they hid to the top frame, which keeps the one undo list for the whole tab.
 const BLOCKED = ['click', 'dblclick', 'auxclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup'];
 const MAX_BOXES = 200; // "hide similar" preview draws one box per match, up to this many
-let ui, pickerRoot, label, undoButton, target, trail = [], undoStack = [];
+let ui, pickerRoot, label, undoButton, target, trail = [];
+let undoStack = []; // top frame only: { key, selector } of each hide in this picking session, in any frame
 let boxes = []; // highlight boxes: one normally, one per match while Shift is held
 let shift = false; // Shift held: pick every element like the one under the cursor
 let similar = null; // selector for those elements, while Shift is held over something that has them
@@ -184,9 +229,10 @@ function textColorFor(hex) {
   return 0.299 * r + 0.587 * g + 0.114 * b > 160 ? '#000' : '#fff';
 }
 
-function start() {
+// fromOtherFrame: started because another frame's picker opened, so don't announce it again.
+function start(fromOtherFrame = false) {
   if (ui) return;
-  if (inactiveReason()) return toast(inactiveReason());
+  if (inactiveReason()) return isTop && toast(inactiveReason());
   ui = document.createElement('unsee-picker');
   const root = (pickerRoot = ui.attachShadow({ mode: 'closed' }));
   root.innerHTML = `
@@ -200,13 +246,15 @@ function start() {
       .bar { top: 12px; right: 12px; pointer-events: auto; }
     </style>
     <div class="label"></div>
-    <div class="bar">Unsee: click to hide &middot; Shift+click: all similar &middot; &uarr;/&darr; parent/child
+    ${isTop ? `<div class="bar">Unsee: click to hide &middot; Shift+click: all similar &middot; &uarr;/&darr; parent/child
       <button type="button" class="secondary" disabled>Undo (${UNDO_KEY})</button>
-      <button type="button">Cancel (Esc)</button></div>`;
+      <button type="button">Cancel (Esc)</button></div>` : ''}`;
   label = root.querySelector('.label');
-  [undoButton] = root.querySelectorAll('button');
-  undoButton.onclick = undo;
-  root.querySelectorAll('button')[1].onclick = stop;
+  if (isTop) {
+    [undoButton] = root.querySelectorAll('button');
+    undoButton.onclick = undo;
+    root.querySelectorAll('button')[1].onclick = () => stop();
+  }
   document.documentElement.append(pointerCursor, ui);
   const picker = ui; // keep a reference: `ui` may be cleared by Esc before the color loads
   chrome.storage.local.get(COLOR_KEY).then(r => {
@@ -220,9 +268,12 @@ function start() {
   addEventListener('keydown', onKey, true);
   addEventListener('keyup', onKeyUp, true);
   addEventListener('scroll', draw, true);
+  if (!fromOtherFrame) toAllFrames({ type: 'pick-all' });
 }
 
-function stop() {
+// fromOtherFrame: stopped because another frame's picker closed, so don't announce it again.
+function stop(fromOtherFrame = false) {
+  if (!ui) return;
   for (const type of BLOCKED) removeEventListener(type, block, true);
   removeEventListener('mousemove', onMove, true);
   removeEventListener('keydown', onKey, true);
@@ -235,19 +286,29 @@ function stop() {
   trail = [];
   undoStack = [];
   shift = false;
+  if (!fromOtherFrame) toAllFrames({ type: 'stop-all' });
 }
 
-// Brings back the last thing hidden in this picking session.
+// Records a hide for Undo: kept in the top frame, whichever frame the hide happened in.
+function remember(hidden) {
+  if (!isTop) return toTopFrame({ type: 'hidden', ...hidden });
+  undoStack.push(hidden);
+  if (undoButton) undoButton.disabled = false;
+}
+
+// Brings back the last thing hidden in this picking session (top frame; iframes ask it to).
 function undo() {
-  const selector = undoStack.pop();
-  if (selector) unhide(selector);
-  undoButton.disabled = undoStack.length === 0;
+  if (!isTop) return toTopFrame({ type: 'undo' });
+  const last = undoStack.pop();
+  if (last) unhide(last);
+  if (undoButton) undoButton.disabled = undoStack.length === 0;
 }
 
 function onMove(e) {
   if (!e.isTrusted) return; // ignore events faked by page scripts; only the real mouse picks
   const el = e.target;
-  if (el === ui) { // over our own bar: nothing to highlight
+  // Over our own bar, or over an iframe (whose content is picked by that frame's own picker).
+  if (el === ui || el.localName === 'iframe') {
     target = null;
     return draw();
   }
@@ -295,11 +356,10 @@ function block(e) {
     const all = e.shiftKey && similarSelectorFor(target); // worked out now, in case Shift went down without a mousemove
     if (all) {
       const count = document.querySelectorAll(all).length;
-      undoStack.push(save(all, `All ${count} like ${labelFor(target)}`));
+      remember(save(all, `All ${count} like ${labelFor(target)}`));
     } else {
-      undoStack.push(hide(target));
+      remember(hide(target));
     }
-    undoButton.disabled = false;
     target = similar = null;
     trail = [];
     draw();
@@ -346,6 +406,7 @@ function draw() {
 
 // ---- Right-click "Hide this element" ---------------------------------------
 // The menu click arrives in background.js without the element, so remember what was right-clicked.
+// background.js sends 'hide-clicked' to the frame the right-click happened in.
 let rightClicked = null;
 addEventListener('contextmenu', e => { if (e.isTrusted) rightClicked = e.target; }, true);
 
@@ -355,16 +416,45 @@ function hideRightClicked() {
   if (!el?.isConnected || el === document.documentElement || el === document.body) {
     return toast('Right-click directly on the thing you want to hide.');
   }
-  const selector = hide(el);
-  toast('Hidden.', () => unhide(selector));
+  const hidden = hide(el);
+  toast('Hidden.', () => unhide(hidden));
 }
 
-// ---- Messages from the popup and background --------------------------------
+// ---- The site's real domain, for "Whole domain" hides -----------------------
+// "example.com" for news.example.com, but "bbc.co.uk" for www.bbc.co.uk and "you.github.io" for
+// blog.you.github.io: subdomains of co.uk or github.io belong to different owners.
+// The browser already knows this from its built-in Public Suffix List: it refuses cookies set on a
+// public suffix. So try a test cookie on each parent domain, shortest first; the first one the browser
+// accepts is the site's domain. The cookie is removed straight away.
+// If cookies are blocked here, nothing is accepted and the answer is the host itself (safe: this site only).
+const PROBE = 'unsee_domain_probe';
+
+function registrableDomain() {
+  const parts = host.split('.');
+  try {
+    for (let i = parts.length - 2; i >= 0; i--) {
+      const domain = parts.slice(i).join('.');
+      document.cookie = `${PROBE}=1; domain=${domain}; path=/; max-age=60; SameSite=Lax`;
+      if (document.cookie.split('; ').includes(`${PROBE}=1`)) {
+        document.cookie = `${PROBE}=; domain=${domain}; path=/; max-age=0; SameSite=Lax`;
+        return domain;
+      }
+    }
+  } catch {} // sandboxed documents can't use cookies at all
+  return host;
+}
+
+// ---- Messages from the popup, background and other frames -----------------
 chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
+  if (msg === 'registrable-domain') return isTop && respond(registrableDomain());
   if (msg === 'pick') start();
-  else if (msg === 'cancel' && ui) stop();
+  else if (msg === 'cancel') stop();
   else if (msg === 'toggle-pick') ui ? stop() : start(); // keyboard shortcut
   else if (msg === 'hide-clicked') hideRightClicked();
-  else if (msg !== 'status') return;
+  else if (msg?.type === 'pick-all') start(true);
+  else if (msg?.type === 'stop-all') stop(true);
+  else if (msg?.type === 'hidden' && isTop) remember({ key: msg.key, selector: msg.selector });
+  else if (msg?.type === 'undo' && isTop) undo();
+  else if (msg !== 'status' || !isTop) return;
   respond(Boolean(ui)); // true while the picker is open
 });

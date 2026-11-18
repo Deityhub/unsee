@@ -8,7 +8,7 @@ Unsee is a browser extension that hides page elements you choose. It is built to
 
 Unsee saves the following in your browser's local extension storage:
 
-- for each website where you hid something: the website's host name (for example `news.example.com`) and, for each hidden element, a CSS selector that finds it plus a short label so you can recognise it in the list (its first few words of text and its size, for example “Sneaker mega sale…” · 300×199)
+- for each website or domain where you hid something: its host name (for example `news.example.com` or `example.com`), the page address path when you chose to hide something on one page only (for example `/world/article-123`), and, for each hidden element, a CSS selector that finds it plus a short label so you can recognise it in the list (its first few words of text and its size, for example “Sneaker mega sale…” · 300×199)
 - whether Unsee is switched on or off, and the list of websites where you paused it
 - the highlight color you picked
 

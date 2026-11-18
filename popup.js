@@ -1,8 +1,11 @@
-import { bindSettings, hiddenRows, pausedHosts, pickerShortcut, saveHidden, setPaused } from './shared.js';
+import { bindSettings, hiddenRows, itemsFor, pausedHosts, pickerShortcut, removeItem, setPaused } from './shared.js';
 
 const $ = s => document.querySelector(s);
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-const host = tab?.url ? new URL(tab.url).hostname : '';
+const { hostname: host, pathname: path } = tab?.url ? new URL(tab.url) : { hostname: '', pathname: '' };
+// The site's real domain for "Whole domain" (see registrableDomain in content.js). If the page can't
+// answer, fall back to the host itself, so a domain-wide hide never reaches further than this site.
+const domain = (await chrome.tabs.sendMessage(tab.id, 'registrable-domain', { frameId: 0 }).catch(() => null)) || host;
 
 $('#host').textContent = host || 'This page';
 
@@ -49,14 +52,16 @@ $('#tip').textContent = shortcut
   ? `Shortcut: ${shortcut} · or right-click → Hide this element`
   : 'Tip: right-click anything → Hide this element';
 
-$('#clear').onclick = () => saveHidden(host, []);
+$('#clear').onclick = async () => {
+  for (const item of await itemsFor(host, path)) await removeItem(item); // one at a time: items can share a key
+};
 $('#settings').onclick = () => chrome.runtime.openOptionsPage();
 
 async function render() {
-  const list = (await chrome.storage.local.get(host))[host] || [];
-  $('#list').replaceChildren(...hiddenRows(host, list));
-  $('#empty').hidden = list.length > 0;
-  $('#clear').hidden = list.length === 0;
+  const items = await itemsFor(host, path); // this site, its whole-domain hides, and this page's
+  $('#list').replaceChildren(...hiddenRows(items, { host, path, domain }));
+  $('#empty').hidden = items.length > 0;
+  $('#clear').hidden = items.length === 0;
 }
 
 chrome.storage.onChanged.addListener(render);

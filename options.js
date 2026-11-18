@@ -1,4 +1,4 @@
-import { bindSettings, hiddenRows, isSiteKey, PAUSED_KEY, pickerShortcut, saveHidden, setPaused } from './shared.js';
+import { bindSettings, entryOf, hiddenRows, isSiteKey, keyName, PAUSED_KEY, pickerShortcut, saveHidden, setPaused } from './shared.js';
 
 const $ = s => document.querySelector(s);
 
@@ -32,7 +32,7 @@ async function render() {
     const head = document.createElement('div');
     head.className = 'row';
     const name = document.createElement('h3');
-    name.textContent = host || 'Local files';
+    name.textContent = keyName(host);
     if (paused.includes(host)) {
       const tag = document.createElement('span');
       tag.className = 'tag';
@@ -42,13 +42,13 @@ async function render() {
     const showAll = document.createElement('button');
     showAll.className = 'link';
     showAll.textContent = 'Show all';
-    showAll.setAttribute('aria-label', `Show all ${all[host].length} hidden on ${host || 'Local files'}`);
+    showAll.setAttribute('aria-label', `Show all ${all[host].length} hidden on ${keyName(host)}`);
     showAll.onclick = () => saveHidden(host, []);
     head.append(name, showAll);
 
     const list = document.createElement('ul');
     list.className = 'hidden-list';
-    list.append(...hiddenRows(host, all[host]));
+    list.append(...hiddenRows(all[host].map(entry => ({ key: host, entry: entryOf(entry) }))));
 
     site.append(head, list);
     return site;

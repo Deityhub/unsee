@@ -3,10 +3,15 @@
 //   - hides saved elements before the page draws (no flash of hidden content)
 //   - keyboard shortcut (manifest "commands") to start/stop the picker
 //   - right-click menu item "Hide this element"
-// Same keys as shared.js (this runs as a classic script, so it can't import it).
+//   - relays picker messages between the frames of a tab (content.js runs in every frame)
+// Same keys and helpers as content.js (this runs as a classic script, so it can't import them).
 const ENABLED_KEY = 'unsee:enabled';
 const PAUSED_KEY = 'unsee:paused';
 const selectorOf = entry => entry.selector ?? entry; // older versions stored bare selector strings
+// A stored selector must stay one selector: no unescaped { } ; @ that would start extra CSS rules.
+const isSafeSelector = s => typeof s === 'string' && !/[{};@]/.test(s.replace(/\\[\s\S]/g, ''));
+// Storage keys that cover a host: its own, plus "*.domain" keys for it and each parent domain.
+const keysFor = h => [h, ...h.split('.').map((_, i, parts) => '*.' + parts.slice(i).join('.')).filter((k, i) => i === 0 || k.split('.').length > 2)];
 
 function showBadge(enabled) {
   chrome.action.setBadgeText({ text: enabled ? '' : 'OFF' });
@@ -43,8 +48,10 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  // Right-clicks inside iframes aren't supported yet (the content script isn't in them).
-  if (info.menuItemId === 'hide' && tab && !info.frameId) send(tab.id, 'hide-clicked');
+  // Sent to the frame that was right-clicked, which may be an iframe.
+  if (info.menuItemId === 'hide' && tab) {
+    chrome.tabs.sendMessage(tab.id, 'hide-clicked', { frameId: info.frameId ?? 0 }).catch(() => {});
+  }
 });
 
 // ---- Hide saved elements before the page draws -------------------------------
@@ -57,10 +64,13 @@ const earlyKey = tabId => `early:${tabId}`;
 
 chrome.tabs.onUpdated.addListener(async (tabId, change, tab) => {
   if (change.status !== 'loading' || !/^https?:/.test(tab.url || '')) return;
-  const host = new URL(tab.url).hostname;
-  const r = await chrome.storage.local.get([host, ENABLED_KEY, PAUSED_KEY]);
-  if (r[ENABLED_KEY] === false || (r[PAUSED_KEY] || []).includes(host) || !r[host]?.length) return;
-  const css = r[host].map(e => `${selectorOf(e)} { display: none !important; }`).join('\n');
+  const { hostname: host, pathname } = new URL(tab.url);
+  const keys = keysFor(host);
+  const r = await chrome.storage.local.get([...keys, ENABLED_KEY, PAUSED_KEY]);
+  if (r[ENABLED_KEY] === false || (r[PAUSED_KEY] || []).includes(host)) return;
+  const entries = keys.flatMap(k => r[k] || []).filter(e => !e.path || e.path === pathname);
+  if (!entries.length) return;
+  const css = entries.map(selectorOf).filter(isSafeSelector).map(s => `${s} { display: none !important; }`).join('\n');
   try {
     await chrome.scripting.insertCSS({ target: { tabId, frameIds: [0] }, css });
   } catch {
@@ -78,6 +88,14 @@ async function removeEarlyCss(tabId) {
 }
 
 chrome.tabs.onRemoved.addListener(tabId => chrome.storage.session.remove(earlyKey(tabId)));
+
+// Picker messages between frames of one tab: to every frame (open/close the picker everywhere),
+// or to the top frame (iframes report hides and undo requests to the picker bar there).
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (!sender.tab) return;
+  if (msg?.type === 'all-frames') chrome.tabs.sendMessage(sender.tab.id, msg.msg).catch(() => {});
+  if (msg?.type === 'top-frame') chrome.tabs.sendMessage(sender.tab.id, msg.msg, { frameId: 0 }).catch(() => {});
+});
 
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg?.type !== 'applied' || !sender.tab || sender.frameId !== 0) return;
