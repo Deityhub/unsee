@@ -188,7 +188,7 @@ const UNDO_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z';
 
 // Short message at the bottom of the frame, with an optional Undo button. Replaces any previous one.
 let toastEl;
-function toast(text, onUndo) {
+function toast(text, onUndo, ms = 6000) {
   toastEl?.remove();
   const el = (toastEl = document.createElement('unsee-toast'));
   const root = el.attachShadow({ mode: 'closed' });
@@ -199,7 +199,7 @@ function toast(text, onUndo) {
   if (onUndo) undo.onclick = () => { onUndo(); el.remove(); };
   else undo.remove();
   document.documentElement.appendChild(el);
-  setTimeout(() => el.remove(), 6000);
+  setTimeout(() => el.remove(), ms);
 }
 
 // Why Unsee won't hide anything right now, or '' if it will.
@@ -211,17 +211,28 @@ const inactiveReason = () =>
 // ---- Picker ---------------------------------------------------------------
 // The picker opens in every frame at once; only the top frame shows the bar. Undo and Esc work from any
 // frame: iframes report what they hid to the top frame, which keeps the one undo list for the whole tab.
+// Three ways to pick:
+//   mouse     hovering highlights, click hides (Shift+click: everything similar)
+//   keyboard  arrow keys move the highlight, Enter hides (Shift+Enter: everything similar)
+//   touch     a tap selects, tapping the same thing again hides it. On screens without hover the bar
+//             is a small draggable pill (Undo, Cancel) until something is selected, then shows buttons
+//             for what the keys do (Bigger, Smaller, All like this, Hide) at the screen edge away from it.
 const BLOCKED = ['click', 'dblclick', 'auxclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup'];
 const MAX_BOXES = 200; // "hide similar" preview draws one box per match, up to this many
-let ui, pickerRoot, label, undoButton, target, trail = [];
+let ui, pickerRoot, label, live, undoButton, bar, target, trail = [];
+let selectionButtons = []; // touch bar buttons that need something selected
 let undoStack = []; // top frame only: { key, selector } of each hide in this picking session, in any frame
 let boxes = []; // highlight boxes: one normally, one per match while Shift is held
 let shift = false; // Shift held: pick every element like the one under the cursor
 let similar = null; // selector for those elements, while Shift is held over something that has them
+let lastPointer = 'mouse'; // 'mouse', 'touch' or 'pen': what the last press was made with
+let tapAgain = false; // touch: this tap landed on the element that was already selected
 
-// While picking, everything that can be hidden shows a pointer cursor (empty space outside <body> doesn't).
+// While picking, everything that can be hidden shows a pointer cursor (empty space outside <body> doesn't),
+// and mobile browsers' tap flash is turned off (it would light up the whole page on every tap).
 const pointerCursor = document.createElement('style');
-pointerCursor.textContent = 'body, body * { cursor: pointer !important; }';
+pointerCursor.textContent =
+  'body, body * { cursor: pointer !important; -webkit-tap-highlight-color: transparent !important; }';
 
 // Black label text on light colors, white on dark ones (input is #rrggbb from <input type=color>).
 function textColorFor(hex) {
@@ -243,17 +254,48 @@ function start(fromOtherFrame = false) {
       .box { display: none; background: color-mix(in srgb, var(--c) 20%, transparent); outline: 2px solid var(--c); }
       .label { display: none; background: var(--c); color: var(--t); padding: 1px 6px; border-radius: 3px;
                max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .bar { top: 12px; right: 12px; pointer-events: auto; }
+      /* Only the bar's buttons (and touch grip) catch clicks and taps; its text, padding and gaps let them
+         through, so the bar never stops you picking whatever is underneath it. */
+      .bar { top: 12px; right: 12px; max-width: calc(100vw - 24px); flex-wrap: wrap; pointer-events: none; }
+      button, .grip { pointer-events: auto; }
+      .touch, .grip { display: none; }
+      .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      /* Touch screens (no hover). Nothing selected: a small pill (Undo, Cancel). Something selected: all the
+         buttons. Both can be dragged by the grip; placeBar() positions them. */
+      @media (hover: none) {
+        .keys, .label { display: none !important; }
+        .bar { font-size: 13px; padding: 4px; gap: 4px; justify-content: center; }
+        button { padding: 7px 10px; }
+        .grip { display: inline-block; padding: 6px 4px; color: #9ca3af; font-size: 16px; touch-action: none; }
+        .bar.selected .touch { display: inline-block; }
+        [data-act="undo"]:disabled { display: none; }
+      }
     </style>
     <div class="label"></div>
-    ${isTop ? `<div class="bar">Unsee: click to hide &middot; Shift+click: all similar &middot; &uarr;/&darr; parent/child
-      <button type="button" class="secondary" disabled>Undo (${UNDO_KEY})</button>
-      <button type="button">Cancel (Esc)</button></div>` : ''}`;
+    ${isTop ? `<div class="bar" role="toolbar" aria-label="Unsee picker">
+      <span class="grip" aria-hidden="true" title="Drag to move">⠿</span>
+      <span class="keys">Unsee: click or Enter to hide &middot; Shift: all similar &middot; arrow keys: move</span>
+      <button type="button" class="secondary touch" data-act="parent" disabled>Bigger</button>
+      <button type="button" class="secondary touch" data-act="child" disabled>Smaller</button>
+      <button type="button" class="secondary touch" data-act="similar" disabled>All like this</button>
+      <button type="button" class="touch" data-act="hide" disabled>Hide</button>
+      <button type="button" class="secondary" data-act="undo" disabled>Undo<span class="keys"> (${UNDO_KEY})</span></button>
+      <button type="button" data-act="stop">Cancel<span class="keys"> (Esc)</span></button>
+      <span class="sr" aria-live="polite"></span></div>` : ''}`;
   label = root.querySelector('.label');
   if (isTop) {
-    [undoButton] = root.querySelectorAll('button');
-    undoButton.onclick = undo;
-    root.querySelectorAll('button')[1].onclick = () => stop();
+    const actions = {
+      parent: () => move('parent'), child: () => move('child'),
+      similar: () => hideTarget(true), hide: () => hideTarget(false), undo, stop: () => stop(),
+    };
+    for (const button of root.querySelectorAll('button')) button.onclick = actions[button.dataset.act];
+    undoButton = root.querySelector('[data-act="undo"]');
+    selectionButtons = [...root.querySelectorAll('[data-act="parent"], [data-act="child"], [data-act="similar"], [data-act="hide"]')];
+    live = root.querySelector('[aria-live]');
+    bar = root.querySelector('.bar');
+    bar.addEventListener('pointerdown', dragBar);
+    visualViewport?.addEventListener('resize', placeBar);
+    visualViewport?.addEventListener('scroll', placeBar);
   }
   document.documentElement.append(pointerCursor, ui);
   const picker = ui; // keep a reference: `ui` may be cleared by Esc before the color loads
@@ -268,7 +310,69 @@ function start(fromOtherFrame = false) {
   addEventListener('keydown', onKey, true);
   addEventListener('keyup', onKeyUp, true);
   addEventListener('scroll', draw, true);
+  placeBar();
+  if (isTop && isTouchScreen()) toast('Tap something to select it', null, 3000);
   if (!fromOtherFrame) toAllFrames({ type: 'pick-all' });
+}
+
+const isTouchScreen = () => matchMedia('(hover: none)').matches;
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+// Touch: where the user dragged the bar to ({ left, top }). The small pill keeps its spot; the full bar's
+// spot lasts until something else is selected, then it goes back to sitting by the selection.
+let pillSpot = null;
+let barSpot = null;
+
+// Touch screens: place the bar inside what's actually visible. On phones the page's layout can be bigger
+// than the screen (wide pages, pinch-zoom), so positions come from the visual viewport.
+//   nothing selected: the small pill (Undo, Cancel) in the bottom-right corner
+//   something selected: all the buttons, centred just above the selection; below it if there's no room
+//   above; inside its top edge if it's taller than the screen
+// Either can be dragged by its grip if it's on top of something you want to tap.
+// ponytail: position only; when pinch-zoomed in, the bar is drawn zoomed too.
+function placeBar() {
+  if (!bar || !isTouchScreen() || !window.visualViewport) return;
+  const vv = visualViewport;
+  const edge = 8;
+  // Measure it at the left edge first: an auto-width fixed box shrinks to the room left of where it
+  // currently sits, so measuring it in place (e.g. at the right edge) would wrap it and get its size wrong.
+  Object.assign(bar.style, {
+    width: 'auto', maxWidth: `${vv.width - 2 * edge}px`, left: `${vv.offsetLeft}px`, top: `${vv.offsetTop}px`, right: 'auto', bottom: 'auto',
+  });
+  const minLeft = vv.offsetLeft + edge;
+  const maxLeft = Math.max(minLeft, vv.offsetLeft + vv.width - bar.offsetWidth - edge);
+  const minTop = vv.offsetTop + edge;
+  const maxTop = Math.max(minTop, vv.offsetTop + vv.height - bar.offsetHeight - edge);
+  let left = maxLeft;
+  let top = maxTop;
+  const spot = target ? barSpot : pillSpot;
+  if (spot) {
+    ({ left, top } = spot);
+  } else if (target?.isConnected) {
+    const r = target.getBoundingClientRect();
+    left = r.left + r.width / 2 - bar.offsetWidth / 2;
+    top = r.top - bar.offsetHeight - edge; // above it
+    if (top < minTop) top = r.bottom + edge; // no room above: below it
+    if (top > maxTop) top = r.top + edge; // taller than the screen: just inside its top edge
+  }
+  bar.style.left = `${clamp(left, minLeft, maxLeft)}px`;
+  bar.style.top = `${clamp(top, minTop, maxTop)}px`;
+}
+
+// Touch: the bar can be dragged anywhere by its grip, so it never has to cover what you want to tap.
+function dragBar(e) {
+  if (!isTouchScreen() || !e.target.closest('.grip')) return;
+  const from = { x: e.clientX, y: e.clientY, left: bar.offsetLeft, top: bar.offsetTop };
+  bar.setPointerCapture(e.pointerId);
+  const move = m => {
+    const spot = { left: from.left + m.clientX - from.x, top: from.top + m.clientY - from.y };
+    if (target) barSpot = spot;
+    else pillSpot = spot;
+    placeBar();
+  };
+  bar.addEventListener('pointermove', move);
+  const end = () => bar?.removeEventListener('pointermove', move);
+  bar.addEventListener('pointerup', end, { once: true });
+  bar.addEventListener('pointercancel', end, { once: true });
 }
 
 // fromOtherFrame: stopped because another frame's picker closed, so don't announce it again.
@@ -279,13 +383,16 @@ function stop(fromOtherFrame = false) {
   removeEventListener('keydown', onKey, true);
   removeEventListener('keyup', onKeyUp, true);
   removeEventListener('scroll', draw, true);
+  visualViewport?.removeEventListener('resize', placeBar);
+  visualViewport?.removeEventListener('scroll', placeBar);
   ui.remove();
   pointerCursor.remove();
-  ui = pickerRoot = target = similar = null;
+  ui = pickerRoot = label = live = undoButton = bar = target = similar = null;
+  selectionButtons = [];
   boxes = [];
   trail = [];
   undoStack = [];
-  shift = false;
+  shift = tapAgain = false;
   if (!fromOtherFrame) toAllFrames({ type: 'stop-all' });
 }
 
@@ -300,15 +407,95 @@ function remember(hidden) {
 function undo() {
   if (!isTop) return toTopFrame({ type: 'undo' });
   const last = undoStack.pop();
-  if (last) unhide(last);
+  if (last) {
+    unhide(last);
+    announce('Brought back the last hidden item');
+  }
   if (undoButton) undoButton.disabled = undoStack.length === 0;
+}
+
+// Tells screen readers what happened (the bar's live region; top frame only).
+function announce(text) {
+  if (live) live.textContent = text;
+}
+
+// Hides the selected element, or everything like it. Used by click, tap, Enter and the touch buttons.
+function hideTarget(all) {
+  if (!target) return;
+  const allSelector = all && similarSelectorFor(target);
+  if (allSelector) {
+    const count = document.querySelectorAll(allSelector).length;
+    remember(save(allSelector, `All ${count} like ${labelFor(target)}`));
+    announce(`Hid ${count} similar items`);
+  } else {
+    remember(hide(target));
+    announce(`Hid ${labelFor(target)}`);
+  }
+  target = similar = null;
+  trail = [];
+  draw();
+}
+
+const isPickable = el =>
+  el && el !== ui && el !== document.documentElement && el.localName !== 'iframe' && el.localName !== 'unsee-toast';
+const isVisible = el => {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+};
+
+function select(el) {
+  toastEl?.remove(); // the "Tap something to select it" hint has done its job
+  barSpot = null; // the full bar goes back next to the new selection
+  target = isPickable(el) ? el : null;
+  trail = [];
+  draw();
+}
+
+// Where keyboard picking starts: the focused element if there is one, else whatever is mid-screen.
+function startingElement() {
+  const focused = document.activeElement;
+  if (focused && focused !== document.body && isPickable(focused) && isVisible(focused)) return focused;
+  return document.elementFromPoint(innerWidth / 2, innerHeight / 3) || document.body;
+}
+
+// Arrow keys and the Bigger/Smaller buttons: move the selection around the page's structure.
+//   parent: the box around it      child: back down the way we came, else its first visible child
+//   prev/next: the previous/next visible element beside it
+function move(direction) {
+  let next = null;
+  if (!target) {
+    next = startingElement();
+  } else if (direction === 'parent') {
+    if (target.parentElement && target.parentElement !== document.documentElement) {
+      trail.push(target);
+      next = target.parentElement;
+    }
+  } else if (direction === 'child') {
+    next = trail.pop() || [...target.children].find(c => isPickable(c) && isVisible(c));
+  } else {
+    let sibling = target;
+    do sibling = direction === 'next' ? sibling.nextElementSibling : sibling.previousElementSibling;
+    while (sibling && !(isPickable(sibling) && isVisible(sibling)));
+    if (sibling) trail = [];
+    next = sibling;
+  }
+  if (!isPickable(next)) return;
+  target = next;
+  barSpot = null; // touch: the bar follows the new selection
+  draw();
+  target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  announce(labelFor(target));
 }
 
 function onMove(e) {
   if (!e.isTrusted) return; // ignore events faked by page scripts; only the real mouse picks
   const el = e.target;
-  // Over our own bar, or over an iframe (whose content is picked by that frame's own picker).
-  if (el === ui || el.localName === 'iframe') {
+  // Over our own bar: keep the selection. The bar's buttons act on it, and on touch screens tapping a
+  // button also sends a mousemove here, which would otherwise clear the selection mid-tap and collapse
+  // the bar under the finger, so the tap never reached the button.
+  if (el === ui) return;
+  // Over an iframe: its content is picked by that frame's own picker.
+  if (el.localName === 'iframe') {
     target = null;
     return draw();
   }
@@ -319,22 +506,21 @@ function onMove(e) {
   draw();
 }
 
+const ARROWS = { ArrowUp: 'parent', ArrowDown: 'child', ArrowLeft: 'prev', ArrowRight: 'next' };
+
 function onKey(e) {
   if (!e.isTrusted) return;
   if (e.key === 'Shift') {
     shift = true;
     return draw();
   }
+  // Keys pressed on our own bar's buttons (reached with Tab) work as normal.
+  if (e.target === ui && (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab')) return;
   if (e.key === 'Escape') stop();
   else if (e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey) && !e.shiftKey) undo();
-  else if (e.key === 'ArrowUp' && target?.parentElement && target.parentElement !== document.documentElement) {
-    trail.push(target);
-    target = target.parentElement;
-    draw();
-  } else if (e.key === 'ArrowDown' && trail.length) {
-    target = trail.pop();
-    draw();
-  } else return;
+  else if (e.key === 'Enter' && target) hideTarget(e.shiftKey);
+  else if (ARROWS[e.key]) move(ARROWS[e.key]);
+  else return;
   e.preventDefault();
   e.stopImmediatePropagation();
 }
@@ -352,22 +538,24 @@ function block(e) {
   // Stop the page's links/buttons from reacting while picking.
   e.preventDefault();
   e.stopImmediatePropagation();
-  if (e.type === 'click' && e.button === 0 && target) {
-    const all = e.shiftKey && similarSelectorFor(target); // worked out now, in case Shift went down without a mousemove
-    if (all) {
-      const count = document.querySelectorAll(all).length;
-      remember(save(all, `All ${count} like ${labelFor(target)}`));
-    } else {
-      remember(hide(target));
+  if (e.type === 'pointerdown') {
+    lastPointer = e.pointerType;
+    // Touch and pen have no hover, so a tap selects; tapping the selected element again hides it.
+    if (lastPointer !== 'mouse') {
+      tapAgain = e.target === target;
+      if (!tapAgain) select(e.target);
     }
-    target = similar = null;
-    trail = [];
-    draw();
+  } else if (e.type === 'click' && e.button === 0 && target) {
+    if (lastPointer !== 'mouse' && !tapAgain) return; // that tap only selected it
+    hideTarget(e.shiftKey); // Shift: worked out now, in case Shift went down without a mousemove
   }
 }
 
 function draw() {
   if (!ui) return;
+  for (const button of selectionButtons) button.disabled = !target;
+  bar?.classList.toggle('selected', Boolean(target));
+  placeBar();
   let matches = [];
   if (target?.isConnected) {
     similar = shift ? similarSelectorFor(target) : null;
@@ -395,9 +583,9 @@ function draw() {
   const r = target.getBoundingClientRect();
   const classes = [...target.classList].slice(0, 2).map(c => '.' + c).join('');
   label.textContent = similar
-    ? `Click to hide all ${matches.length} like this`
+    ? `Hide all ${matches.length} like this`
     : shift
-      ? 'Nothing similar here. Click hides just this one'
+      ? 'Nothing similar here. Hides just this one'
       : `${target.localName}${target.id ? '#' + target.id : ''}${classes}  ${Math.round(r.width)}×${Math.round(r.height)}`;
   Object.assign(label.style, {
     display: 'block', top: Math.max(0, r.top - 22) + 'px', left: Math.max(0, r.left) + 'px',

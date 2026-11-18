@@ -26,11 +26,14 @@ base.beforeAll(async () => {
 base.afterAll(() => server?.close());
 
 const test = base.extend({
+  // Extra browser options for a group of tests, e.g. a touch-screen phone.
+  browserOptions: [{}, { option: true }],
   // A fresh browser profile with Unsee installed, for every test.
-  context: async ({}, use) => {
+  context: async ({ browserOptions }, use) => {
     const context = await chromium.launchPersistentContext('', {
       channel: 'chromium',
       args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+      ...browserOptions,
     });
     await use(context);
     await context.close();
@@ -246,4 +249,205 @@ test('backup export round-trips through import', async ({ context, worker }) => 
   await settings.locator('#import-file').setInputFiles(await download.path());
   await expect(settings.locator('#backup-msg')).toHaveText('Imported 1 new hidden item.');
   expect((await storage(worker))['a.example.com']).toEqual([{ selector: '#one', label: 'one', path: '/x' }]);
+});
+
+test('keyboard only: arrow keys move the highlight, Enter hides', async ({ worker, page }) => {
+  await page.focus('#promo-link');
+  await pick(worker, page);
+  await page.keyboard.press('ArrowDown'); // starts at the focused link
+  await page.keyboard.press('ArrowUp'); // the box around it
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.promo-box').first()).toBeHidden();
+  await expect(page.locator('.promo-box').nth(1)).toBeVisible();
+  expect((await storage(worker)).localhost).toEqual([
+    { selector: expect.stringContaining('promo-box'), label: expect.stringContaining('Promo link one') },
+  ]);
+  expect(page.url()).not.toContain('#promo'); // Enter didn't follow the link
+
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.promo-box').first()).toBeVisible();
+});
+
+test('keyboard only: ← → move between neighbours, Shift+Enter hides all similar', async ({ worker, page }) => {
+  await page.focus('#promo-link');
+  await pick(worker, page);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp'); // first promo box
+  await page.keyboard.press('ArrowRight'); // second promo box
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.promo-box').nth(1)).toBeHidden();
+  await expect(page.locator('.promo-box').first()).toBeVisible();
+
+  await page.keyboard.press('Control+z');
+  // After a hide nothing is selected, so the next arrow starts again from the focused link.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp'); // first promo box
+  await page.keyboard.press('ArrowRight'); // second (visible again after undo)
+  await page.keyboard.press('ArrowLeft'); // and back to the first
+  await page.keyboard.press('Shift+Enter');
+  for (const box of await page.locator('.promo-box').all()) await expect(box).toBeHidden();
+  expect((await storage(worker)).localhost[0].label).toMatch(/^All 2 like/);
+});
+
+test.describe('in a narrow desktop window', () => {
+  // The picker bar spans most of the top here, like it does with wider fonts (e.g. on Linux).
+  test.use({ browserOptions: { viewport: { width: 760, height: 600 } } });
+
+  test('the picker bar never blocks clicking what is underneath it', async ({ worker, page }) => {
+    await pick(worker, page);
+    await page.click('#banner'); // under the bar's text: the click goes through to the page
+    await expect(page.locator('#banner')).toBeHidden();
+  });
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ browserOptions: { isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } } });
+
+  // Where Unsee's touch bar is on screen: the box around every point that belongs to it. Only its buttons
+  // and grip catch touches (the rest lets taps through), so this is the area that can block a tap.
+  const barBox = page => page.evaluate(() => {
+    let box = null;
+    for (let y = 0; y < innerHeight; y += 3) {
+      for (let x = 0; x < innerWidth; x += 3) {
+        if (document.elementFromPoint(x, y)?.localName !== 'unsee-picker') continue;
+        box = box
+          ? { left: Math.min(box.left, x), right: Math.max(box.right, x), top: Math.min(box.top, y), bottom: Math.max(box.bottom, y) }
+          : { left: x, right: x, top: y, bottom: y };
+      }
+    }
+    return box;
+  });
+  const rect = (page, selector) => page.locator(selector).evaluate(el => el.getBoundingClientRect().toJSON());
+
+  // The touch bar's grip and buttons in reading order, as tap points: [grip, Bigger, Smaller, All like this,
+  // Hide, Cancel] with nothing hidden yet (Undo shows up before Cancel once there's something to undo).
+  // On narrow screens the bar wraps onto two rows. Gaps between buttons let taps through to the page, so
+  // each button is a separate run of points along its row.
+  const barButtons = async page => {
+    const box = await barBox(page);
+    return page.evaluate(({ top, bottom, left, right }) => {
+      const isBar = (x, y) => document.elementFromPoint(x, y)?.localName === 'unsee-picker';
+      // The rows: bands of y where some point belongs to the bar.
+      const rows = [];
+      for (let y = top - 3; y <= bottom + 3; y++) {
+        let hit = false;
+        for (let x = left; x <= right && !hit; x += 2) hit = isBar(x, y);
+        const row = rows.at(-1);
+        if (hit && row && row.end === y - 1) row.end = y;
+        else if (hit) rows.push({ start: y, end: y });
+      }
+      const buttons = [];
+      for (const { start, end } of rows) {
+        const y = (start + end) / 2;
+        let from = null;
+        for (let x = left - 3; x <= right + 3; x++) {
+          if (isBar(x, y) && from === null) from = x;
+          if (!isBar(x, y) && from !== null) {
+            buttons.push({ x: (from + x - 1) / 2, y });
+            from = null;
+          }
+        }
+      }
+      return buttons;
+    }, box);
+  };
+  const tapBarButton = async (page, index) => {
+    const buttons = await barButtons(page);
+    expect(buttons.length).toBeGreaterThan(index);
+    await page.touchscreen.tap(buttons[index].x, buttons[index].y);
+  };
+  const [BIGGER, SMALLER, ALL_LIKE_THIS, HIDE, CANCEL] = [1, 2, 3, 4, 5];
+
+  test('touch bar: Bigger selects the box around it, Hide hides it', async ({ worker, page }) => {
+    await pick(worker, page);
+    await page.tap('#promo-link');
+    expect(await barButtons(page)).toHaveLength(6); // grip, Bigger, Smaller, All like this, Hide, Cancel
+    await tapBarButton(page, BIGGER);
+    await tapBarButton(page, HIDE);
+    await expect(page.locator('#promo-link')).toBeHidden();
+    expect((await storage(worker)).localhost).toEqual([
+      { selector: expect.stringContaining('promo-box'), label: expect.stringContaining('Promo link one') },
+    ]);
+  });
+
+  test('touch bar: Smaller goes back down again', async ({ worker, page }) => {
+    await pick(worker, page);
+    await page.tap('#promo-link');
+    await tapBarButton(page, BIGGER);
+    await tapBarButton(page, SMALLER);
+    await tapBarButton(page, HIDE);
+    await expect(page.locator('#promo-link')).toBeHidden();
+    expect((await storage(worker)).localhost.map(e => e.selector)).toEqual(['#promo-link']);
+  });
+
+  test('touch bar: All like this hides every similar element', async ({ worker, page }) => {
+    await pick(worker, page);
+    await page.tap('.promoted >> nth=0');
+    await tapBarButton(page, ALL_LIKE_THIS);
+    for (const el of await page.locator('.promoted').all()) await expect(el).toBeHidden();
+    for (const el of await page.locator('.post:not(.promoted)').all()) await expect(el).toBeVisible();
+  });
+
+  test('touch bar: Cancel closes the picker without hiding anything', async ({ worker, page }) => {
+    await pick(worker, page);
+    await page.tap('#banner');
+    await tapBarButton(page, CANCEL);
+    await expect(page.locator('unsee-picker')).not.toBeAttached();
+    await expect(page.locator('#banner')).toBeVisible();
+    expect((await storage(worker)).localhost).toBeUndefined();
+  });
+
+  test('a tap selects, tapping the same thing again hides it', async ({ worker, page }) => {
+    expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+    await pick(worker, page);
+
+    await page.tap('#banner');
+    await expect(page.locator('#banner')).toBeVisible(); // first tap only selects
+    await page.tap('#sticky-ad');
+    await expect(page.locator('#sticky-ad')).toBeVisible(); // a different element: selects that instead
+    await expect(page.locator('#banner')).toBeVisible();
+
+    await page.tap('#sticky-ad'); // same element again: hide
+    await expect(page.locator('#sticky-ad')).toBeHidden();
+    expect((await storage(worker)).localhost).toEqual([
+      { selector: '#sticky-ad', label: expect.stringContaining('Sticky ad') },
+    ]);
+    await expect(page.locator('#banner')).toBeVisible();
+  });
+
+  test('the bar sits just above the selection, never on it', async ({ worker, page }) => {
+    await pick(worker, page);
+    await page.tap('#sticky-ad');
+    const ad = await rect(page, '#sticky-ad');
+    const bar = await barBox(page);
+    expect(bar.bottom).toBeLessThan(ad.top); // above it
+    expect(ad.top - bar.bottom).toBeLessThan(30); // and right by it, not at the far edge of the screen
+    await page.tap('#sticky-ad'); // so it can still be tapped (Playwright won't tap a covered element)
+    await expect(page.locator('#sticky-ad')).toBeHidden();
+
+    await page.tap('#banner'); // at the very top: no room above, so the bar goes below it
+    const banner = await rect(page, '#banner');
+    expect((await barBox(page)).top).toBeGreaterThan(banner.bottom);
+    await page.tap('#banner');
+    await expect(page.locator('#banner')).toBeHidden();
+  });
+
+  test('the bar can be dragged out of the way, and follows the next selection', async ({ worker, page }) => {
+    await pick(worker, page);
+    await page.tap('[data-testid="newsletter"]');
+    const before = await barBox(page);
+    const grip = { x: before.left + 6, y: (before.top + before.bottom) / 2 }; // the grip is the bar's left end
+
+    await page.mouse.move(grip.x, grip.y);
+    await page.mouse.down();
+    await page.mouse.move(grip.x, grip.y + 300, { steps: 8 });
+    await page.mouse.up();
+    expect((await barBox(page)).top).toBeGreaterThan(before.top + 250); // it moved with the drag
+
+    await page.tap('#sticky-ad'); // a new selection: the bar goes back next to it (just above)
+    const ad = await rect(page, '#sticky-ad');
+    const after = await barBox(page);
+    expect(after.bottom).toBeLessThan(ad.top);
+    expect(ad.top - after.bottom).toBeLessThan(30);
+  });
 });

@@ -58,7 +58,7 @@ For the **support URL** or email that stores ask for, use `contact@deityhub.com`
 The store APIs can only update listings that already exist, so the first version goes in by hand:
 
 - [ ] Merge `dev` into `main` **before adding any store secrets**. The pipeline creates release
-      **v0.1.0** with `unsee-chrome.zip` and `unsee-firefox.zip` attached, and skips every store.
+      **v1.0.0** with `unsee-chrome.zip` and `unsee-firefox.zip` attached, and skips every store.
 - [ ] Download both zips from the release page (`github.com/Deityhub/unsee/releases`) and use them
       for the first submissions in steps 5–7.
 - [ ] Add the secrets from steps 5–7 only after each store's first submission. From then on every merge to

@@ -24,24 +24,24 @@ repo() {
 }
 commit() { git commit -q --allow-empty -m "$1"; }
 
-repo 0.1.0
-check 0.1.0 "no tags yet uses manifest version"
-git tag v0.1.0
+repo 1.0.0
+check 1.0.0 "no tags yet uses manifest version"
+git tag v1.0.0
 check "" "HEAD already tagged releases nothing"
-commit "fix: typo";                 check 0.1.1 "fix bumps patch"
-commit "Merge pull request #2";     check 0.1.1 "non-conventional message bumps patch"
-commit "feat(popup): add switch";   check 0.2.0 "feat bumps minor"
-commit "feat!: new storage format"; check 1.0.0 "! bumps major"
+commit "fix: typo";                 check 1.0.1 "fix bumps patch"
+commit "Merge pull request #2";     check 1.0.1 "non-conventional message bumps patch"
+commit "feat(popup): add switch";   check 1.1.0 "feat bumps minor"
+commit "feat!: new storage format"; check 2.0.0 "! bumps major"
 
-repo 0.1.0
-git tag v0.4.2
+repo 1.0.0
+git tag v1.4.2
 commit "chore: tidy
 BREAKING CHANGE: settings reset"
-check 1.0.0 "BREAKING CHANGE in body bumps major"
+check 2.0.0 "BREAKING CHANGE in body bumps major"
 
-repo 2.0.0
-git tag v1.3.0
+repo 3.0.0
+git tag v2.3.0
 commit "fix: thing"
-check 2.0.0 "higher manifest version wins"
+check 3.0.0 "higher manifest version wins"
 
 [ "$fails" -eq 0 ] && echo "All next-version checks passed." || { echo "$fails check(s) failed."; exit 1; }

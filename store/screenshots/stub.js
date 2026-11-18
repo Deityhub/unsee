@@ -23,7 +23,7 @@
       },
       onChanged: { addListener: l => listeners.push(l) },
     },
-    runtime: { onMessage: { addListener: l => (window.__msg = l) }, openOptionsPage: () => {} },
+    runtime: { sendMessage: async () => {}, onMessage: { addListener: l => (window.__msg = l) }, openOptionsPage: () => {} },
     commands: { getAll: async () => [{ name: 'toggle-picker', shortcut: 'Alt+Shift+U' }] },
     tabs: {
       query: async () => [{ id: 1, url: 'https://dailyledger.example/world/ocean-cleanup' }],

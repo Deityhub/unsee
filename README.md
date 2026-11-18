@@ -39,9 +39,9 @@ They decide the next version:
 
 | Message starts with | Example | Release |
 |---|---|---|
-| `fix:` or anything else | `fix: picker misses SVG icons` | patch, 0.1.0 → 0.1.1 |
-| `feat:` | `feat(popup): keyboard shortcut` | minor, 0.1.0 → 0.2.0 |
-| `feat!:` / `BREAKING CHANGE:` in the body | `feat!: new storage format` | major, 0.1.0 → 1.0.0 |
+| `fix:` or anything else | `fix: picker misses SVG icons` | patch, 1.0.0 → 1.0.1 |
+| `feat:` | `feat(popup): keyboard shortcut` | minor, 1.0.0 → 1.1.0 |
+| `feat!:` / `BREAKING CHANGE:` in the body | `feat!: new storage format` | major, 1.0.0 → 2.0.0 |
 
 To jump to a specific version, set it in `manifest.json` in your PR; a higher manifest version always wins.
 
