@@ -3,8 +3,9 @@
 
 const host = location.hostname;
 
-// Same keys as shared.js (content scripts can't import modules).
+// Same keys as shared.js and background.js (content scripts can't import modules).
 const ENABLED_KEY = 'unsee:enabled';
+const PAUSED_KEY = 'unsee:paused'; // hostnames where the user paused Unsee
 const COLOR_KEY = 'unsee:color';
 const DEFAULT_COLOR = '#dc2626';
 
@@ -15,40 +16,60 @@ const selectorOf = entry => entry.selector ?? entry;
 // One <style> tag; CSS also catches elements added later (infinite scroll, SPAs).
 const style = document.createElement('style');
 let selectors = [];
-let enabled = true;
+let enabled = true; // the global on/off switch
+let paused = false; // paused on this site only
+const active = () => enabled && !paused;
 
 function apply() {
   // One rule per selector, so a single bad selector can't break the rest.
-  // When Unsee is switched off the rules are dropped, so everything shows again.
-  style.textContent = enabled ? selectors.map(s => `${s} { display: none !important; }`).join('\n') : '';
+  // When Unsee is off or paused here, the rules are dropped and everything shows again.
+  style.textContent = active() ? selectors.map(s => `${s} { display: none !important; }`).join('\n') : '';
   if (!style.isConnected) document.documentElement.appendChild(style);
+  // Our <style> is in place: background.js can remove the copy it injected before the page drew,
+  // and show the pause badge on this tab.
+  chrome.runtime.sendMessage({ type: 'applied', paused: enabled && paused }).catch(() => {});
 }
 
-chrome.storage.local.get([host, ENABLED_KEY]).then(r => {
+chrome.storage.local.get([host, ENABLED_KEY, PAUSED_KEY]).then(r => {
   selectors = (r[host] || []).map(selectorOf);
   enabled = r[ENABLED_KEY] !== false;
+  paused = (r[PAUSED_KEY] || []).includes(host);
   apply();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !(host in changes || ENABLED_KEY in changes)) return;
+  if (area !== 'local' || !(host in changes || ENABLED_KEY in changes || PAUSED_KEY in changes)) return;
   if (host in changes) selectors = (changes[host].newValue || []).map(selectorOf);
   if (ENABLED_KEY in changes) enabled = changes[ENABLED_KEY].newValue !== false;
+  if (PAUSED_KEY in changes) paused = (changes[PAUSED_KEY].newValue || []).includes(host);
   apply();
 });
 
 // ---- Describing an element ------------------------------------------------
-// ponytail: id / class / nth-of-type path; breaks if the site restructures its DOM.
-// Upgrade path: prefer data-* / aria-* attributes when sites with hashed classes misbehave.
+// Attributes sites set on purpose (for tests and accessibility) survive redesigns better than classes.
+const STABLE_ATTRS = ['data-testid', 'data-test', 'data-qa', 'data-cy', 'aria-label', 'name'];
+// Generated names change on every deploy: anything with digits, or CSS-in-JS prefixes like sc-bdVaJa.
+const GENERATED = /\d|^(sc|css|jsx|emotion|svelte)-/;
+
+// The tag plus what identifies it best: a stable attribute, else its hand-written classes.
+function partFor(node) {
+  const attr = STABLE_ATTRS.find(a => {
+    const value = node.getAttribute(a);
+    return value && value.length <= 80 && !/\d{3,}/.test(value);
+  });
+  if (attr) return `${node.localName}[${attr}="${CSS.escape(node.getAttribute(attr))}"]`;
+  return node.localName + [...node.classList].filter(c => !GENERATED.test(c)).map(c => '.' + CSS.escape(c)).join('');
+}
+
+// Shortest selector, walking up from the element, that matches only this element.
+// ponytail: falls back to :nth-of-type when nothing stable is left; breaks if the site reorders siblings.
 function selectorFor(el) {
   const path = [];
   for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
     let part;
-    if (node.id && !/\d{3,}/.test(node.id)) {
+    if (node.id && !/\d{3,}/.test(node.id) && !GENERATED.test(node.id.replace(/\d/g, ''))) {
       part = '#' + CSS.escape(node.id);
     } else {
-      // Skip classes with digits: usually generated (css-1x2y3z) and change per build.
-      const classes = [...node.classList].filter(c => !/\d/.test(c)).map(c => '.' + CSS.escape(c));
-      part = node.localName + classes.join('');
+      part = partFor(node);
       const parent = node.parentElement;
       if (parent && parent.querySelectorAll(`:scope > ${part}`).length > 1) {
         const index = [...parent.children].filter(c => c.localName === node.localName).indexOf(node) + 1;
@@ -60,6 +81,19 @@ function selectorFor(el) {
     if (document.querySelectorAll(selector).length === 1) return selector;
   }
   return path.join(' > ');
+}
+
+// Selector for elements like this one: same tag and attributes/classes under the same parent,
+// or anywhere on the page if it has an attribute or class to go on. null if it's one of a kind.
+function similarSelectorFor(el) {
+  const part = partFor(el);
+  const parent = el.parentElement;
+  if (parent && parent !== document.documentElement) {
+    const selector = `${selectorFor(parent)} > ${part}`;
+    if (document.querySelectorAll(selector).length > 1) return selector;
+  }
+  if (part !== el.localName && document.querySelectorAll(part).length > 1) return part;
+  return null;
 }
 
 // Readable name for the popup list: the element's first words (or its tag) and its size,
@@ -76,20 +110,21 @@ function labelFor(el) {
 let saving = Promise.resolve(); // serialise read-modify-writes so quick clicks don't overwrite each other
 
 function update(change) {
-  saving = saving.then(async () => {
-    const list = change((await chrome.storage.local.get(host))[host] || []);
-    await (list.length ? chrome.storage.local.set({ [host]: list }) : chrome.storage.local.remove(host));
-  });
+  saving = saving
+    .then(async () => {
+      const list = change((await chrome.storage.local.get(host))[host] || []);
+      await (list.length ? chrome.storage.local.set({ [host]: list }) : chrome.storage.local.remove(host));
+    })
+    .catch(console.error); // one failed write mustn't block the ones after it
 }
 
-// Hides an element (storage.onChanged re-applies the <style>) and returns its selector for undo.
-function hide(el) {
-  const selector = selectorFor(el);
-  const label = labelFor(el); // before it's hidden, while it still has a size
+// Saves a hide (storage.onChanged re-applies the <style>) and returns the selector, for undo.
+function save(selector, label) {
   update(list => (list.some(e => selectorOf(e) === selector) ? list : [...list, { selector, label }]));
   return selector;
 }
 
+const hide = el => save(selectorFor(el), labelFor(el)); // label first-thing, while it still has a size
 const unhide = selector => update(list => list.filter(e => selectorOf(e) !== selector));
 
 // ---- Shared UI bits -------------------------------------------------------
@@ -125,11 +160,19 @@ function toast(text, onUndo) {
   setTimeout(() => el.remove(), 6000);
 }
 
-const OFF_MESSAGE = 'Unsee is off. Turn it on from the toolbar icon first.';
+// Why Unsee won't hide anything right now, or '' if it will.
+const inactiveReason = () =>
+  !enabled ? 'Unsee is off. Turn it on from the toolbar icon first.'
+  : paused ? 'Unsee is paused on this site. Resume it from the toolbar icon first.'
+  : '';
 
 // ---- Picker ---------------------------------------------------------------
 const BLOCKED = ['click', 'dblclick', 'auxclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup'];
-let ui, box, label, undoButton, target, trail = [], undoStack = [];
+const MAX_BOXES = 200; // "hide similar" preview draws one box per match, up to this many
+let ui, pickerRoot, label, undoButton, target, trail = [], undoStack = [];
+let boxes = []; // highlight boxes: one normally, one per match while Shift is held
+let shift = false; // Shift held: pick every element like the one under the cursor
+let similar = null; // selector for those elements, while Shift is held over something that has them
 
 // While picking, everything that can be hidden shows a pointer cursor (empty space outside <body> doesn't).
 const pointerCursor = document.createElement('style');
@@ -143,9 +186,9 @@ function textColorFor(hex) {
 
 function start() {
   if (ui) return;
-  if (!enabled) return toast(OFF_MESSAGE);
+  if (inactiveReason()) return toast(inactiveReason());
   ui = document.createElement('unsee-picker');
-  const root = ui.attachShadow({ mode: 'closed' });
+  const root = (pickerRoot = ui.attachShadow({ mode: 'closed' }));
   root.innerHTML = `
     <style>
       ${UI_CSS}
@@ -156,11 +199,10 @@ function start() {
                max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .bar { top: 12px; right: 12px; pointer-events: auto; }
     </style>
-    <div class="box"></div><div class="label"></div>
-    <div class="bar">Unsee: click to hide &middot; &uarr;/&darr; parent/child
+    <div class="label"></div>
+    <div class="bar">Unsee: click to hide &middot; Shift+click: all similar &middot; &uarr;/&darr; parent/child
       <button type="button" class="secondary" disabled>Undo (${UNDO_KEY})</button>
       <button type="button">Cancel (Esc)</button></div>`;
-  box = root.querySelector('.box');
   label = root.querySelector('.label');
   [undoButton] = root.querySelectorAll('button');
   undoButton.onclick = undo;
@@ -176,6 +218,7 @@ function start() {
   for (const type of BLOCKED) addEventListener(type, block, true);
   addEventListener('mousemove', onMove, true);
   addEventListener('keydown', onKey, true);
+  addEventListener('keyup', onKeyUp, true);
   addEventListener('scroll', draw, true);
 }
 
@@ -183,15 +226,18 @@ function stop() {
   for (const type of BLOCKED) removeEventListener(type, block, true);
   removeEventListener('mousemove', onMove, true);
   removeEventListener('keydown', onKey, true);
+  removeEventListener('keyup', onKeyUp, true);
   removeEventListener('scroll', draw, true);
   ui.remove();
   pointerCursor.remove();
-  ui = target = null;
+  ui = pickerRoot = target = similar = null;
+  boxes = [];
   trail = [];
   undoStack = [];
+  shift = false;
 }
 
-// Brings back the last element hidden in this picking session.
+// Brings back the last thing hidden in this picking session.
 function undo() {
   const selector = undoStack.pop();
   if (selector) unhide(selector);
@@ -205,14 +251,19 @@ function onMove(e) {
     target = null;
     return draw();
   }
-  if (el === target || el === document.documentElement) return;
+  if (el === document.documentElement || (el === target && e.shiftKey === shift)) return;
+  if (el !== target) trail = [];
   target = el;
-  trail = [];
+  shift = e.shiftKey;
   draw();
 }
 
 function onKey(e) {
   if (!e.isTrusted) return;
+  if (e.key === 'Shift') {
+    shift = true;
+    return draw();
+  }
   if (e.key === 'Escape') stop();
   else if (e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey) && !e.shiftKey) undo();
   else if (e.key === 'ArrowUp' && target?.parentElement && target.parentElement !== document.documentElement) {
@@ -227,6 +278,13 @@ function onKey(e) {
   e.stopImmediatePropagation();
 }
 
+function onKeyUp(e) {
+  if (e.isTrusted && e.key === 'Shift') {
+    shift = false;
+    draw();
+  }
+}
+
 function block(e) {
   if (e.target === ui) return; // let clicks reach our own buttons
   if (!e.isTrusted) return; // a page script's fake click can't hide anything
@@ -234,9 +292,15 @@ function block(e) {
   e.preventDefault();
   e.stopImmediatePropagation();
   if (e.type === 'click' && e.button === 0 && target) {
-    undoStack.push(hide(target));
+    const all = e.shiftKey && similarSelectorFor(target); // worked out now, in case Shift went down without a mousemove
+    if (all) {
+      const count = document.querySelectorAll(all).length;
+      undoStack.push(save(all, `All ${count} like ${labelFor(target)}`));
+    } else {
+      undoStack.push(hide(target));
+    }
     undoButton.disabled = false;
-    target = null;
+    target = similar = null;
     trail = [];
     draw();
   }
@@ -244,16 +308,37 @@ function block(e) {
 
 function draw() {
   if (!ui) return;
-  if (!target || !target.isConnected) {
-    box.style.display = label.style.display = 'none';
-    return;
+  let matches = [];
+  if (target?.isConnected) {
+    similar = shift ? similarSelectorFor(target) : null;
+    matches = similar ? [...document.querySelectorAll(similar)] : [target];
+  } else {
+    similar = null;
   }
-  const r = target.getBoundingClientRect();
-  Object.assign(box.style, {
-    display: 'block', top: r.top + 'px', left: r.left + 'px', width: r.width + 'px', height: r.height + 'px',
+
+  // One highlight box per element (reused between draws).
+  const shown = matches.slice(0, MAX_BOXES);
+  while (boxes.length < shown.length) {
+    const box = document.createElement('div');
+    box.className = 'box';
+    boxes.push(pickerRoot.insertBefore(box, label));
+  }
+  boxes.forEach((box, i) => {
+    if (!shown[i]) return (box.style.display = 'none');
+    const r = shown[i].getBoundingClientRect();
+    Object.assign(box.style, {
+      display: 'block', top: r.top + 'px', left: r.left + 'px', width: r.width + 'px', height: r.height + 'px',
+    });
   });
+
+  if (!matches.length) return (label.style.display = 'none');
+  const r = target.getBoundingClientRect();
   const classes = [...target.classList].slice(0, 2).map(c => '.' + c).join('');
-  label.textContent = `${target.localName}${target.id ? '#' + target.id : ''}${classes}  ${Math.round(r.width)}×${Math.round(r.height)}`;
+  label.textContent = similar
+    ? `Click to hide all ${matches.length} like this`
+    : shift
+      ? 'Nothing similar here. Click hides just this one'
+      : `${target.localName}${target.id ? '#' + target.id : ''}${classes}  ${Math.round(r.width)}×${Math.round(r.height)}`;
   Object.assign(label.style, {
     display: 'block', top: Math.max(0, r.top - 22) + 'px', left: Math.max(0, r.left) + 'px',
   });
@@ -265,7 +350,7 @@ let rightClicked = null;
 addEventListener('contextmenu', e => { if (e.isTrusted) rightClicked = e.target; }, true);
 
 function hideRightClicked() {
-  if (!enabled) return toast(OFF_MESSAGE);
+  if (inactiveReason()) return toast(inactiveReason());
   const el = rightClicked;
   if (!el?.isConnected || el === document.documentElement || el === document.body) {
     return toast('Right-click directly on the thing you want to hide.');

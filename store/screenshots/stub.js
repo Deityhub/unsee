@@ -2,6 +2,10 @@
 // Storage lives in localStorage under "stub" (shared by every frame on the same origin),
 // seeded by shot.html before the frames load.
 (() => {
+  // Screenshots are taken in one frame: no animations, so switches don't get caught mid-slide.
+  const still = document.createElement('style');
+  still.textContent = '*, *::after { transition: none !important; }';
+  document.documentElement.appendChild(still);
   const read = () => JSON.parse(localStorage.getItem('stub') || '{}');
   const write = s => localStorage.setItem('stub', JSON.stringify(s));
   const listeners = [];
