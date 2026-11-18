@@ -1,7 +1,7 @@
 #!/bin/sh
 # Prints the next release version, worked out from git tags and commit messages.
 #
-#   - No release tag yet: the version in manifest.json (0.1.0 for the first release).
+#   - No release tag yet: the version in manifest.json (1.0.0 for the first release).
 #   - Otherwise bump the last tag (vX.Y.Z) based on commits since it (Conventional Commits):
 #       "feat!: ..." / "fix(x)!: ..." / "BREAKING CHANGE" in the body  -> major
 #       "feat: ..." / "feat(scope): ..."                                -> minor

@@ -19,6 +19,9 @@ cp "$STORE"/screenshots/* "$SITE/"
 for page in popup.html options.html; do
   sed -i.bak 's#<meta charset="utf-8">#<meta charset="utf-8"><script src="stub.js"></script>#' "$SITE/$page"
 done
+# The demo site is shown inside the mock browser window's frame; treat it as the top page so the picker bar shows.
+sed -i.bak 's#^const isTop = window === window.top;#const isTop = true;#' "$SITE/content.js"
+grep -q '^const isTop = true;' "$SITE/content.js" || { echo "render.sh: couldn't patch isTop in content.js" >&2; exit 1; }
 
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$SITE" >/dev/null 2>&1 &
 SERVER=$!

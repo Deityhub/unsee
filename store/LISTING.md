@@ -28,6 +28,8 @@ HOW IT WORKS
 • Move your mouse over the page. Unsee highlights the element under the cursor and shows its size.
 • Use the ↑ and ↓ arrow keys to grow the selection to the surrounding container, or shrink it back.
 • Click to hide it. Hide as many things as you like, then press Esc or Cancel.
+• No mouse needed: arrow keys move the highlight and Enter hides. Screen readers hear what's selected.
+• On phones and tablets: tap to select, tap again to hide, with Bigger / Smaller buttons on screen.
 • Faster: press Alt+Shift+U to start picking, or right-click anything and choose "Hide this element".
 • Works inside embedded frames too, like video players and comment widgets.
 • Hold Shift to hide every element like the one under your cursor at once, like all the "Sponsored" cards in a feed. Unsee shows you each match and how many before you click.

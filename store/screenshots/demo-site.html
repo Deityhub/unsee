@@ -76,11 +76,14 @@
     <i>Manage options</i><b>Accept all</b>
   </div>
   <script>
-    // demo-site.html?pick=<id>: open the real picker and hover that element
+    // demo-site.html?pick=<id>: open the real picker with that element highlighted.
+    // (The picker ignores fake mouse events, so the highlight is set directly: content.js is loaded as a
+    // plain page script here, so its `target` and `draw` are reachable.)
     const pick = new URLSearchParams(location.search).get('pick');
     if (pick) {
       window.__msg('pick', {}, () => {});
-      document.getElementById(pick).dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+      target = document.getElementById(pick);
+      draw();
     }
   </script>
 </body>
