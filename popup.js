@@ -1,4 +1,4 @@
-import { bindSettings, hiddenRows, saveHidden } from './shared.js';
+import { bindSettings, hiddenRows, pickerShortcut, saveHidden } from './shared.js';
 
 const $ = s => document.querySelector(s);
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -23,6 +23,11 @@ $('#pick').onclick = async () => {
     $('#msg').textContent = "Unsee can't run on this page. If you just installed it, reload the page and try again.";
   }
 };
+
+const shortcut = await pickerShortcut();
+$('#tip').textContent = shortcut
+  ? `Shortcut: ${shortcut} · or right-click → Hide this element`
+  : 'Tip: right-click anything → Hide this element';
 
 $('#clear').onclick = () => saveHidden(host, []);
 $('#settings').onclick = () => chrome.runtime.openOptionsPage();

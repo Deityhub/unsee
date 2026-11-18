@@ -28,12 +28,14 @@ HOW IT WORKS
 • Move your mouse over the page. Unsee highlights the element under the cursor and shows its size.
 • Use the ↑ and ↓ arrow keys to grow the selection to the surrounding container, or shrink it back.
 • Click to hide it. Hide as many things as you like, then press Esc or Cancel.
+• Faster: press Alt+Shift+U to start picking, or right-click anything and choose "Hide this element".
 
 STAYS HIDDEN
 Hidden elements are remembered per website and hidden again as soon as the page loads, including content that appears later as you scroll.
 
 EASY TO UNDO
-• The popup lists everything hidden on the current site. Click "Show" to bring one back.
+• Hid the wrong thing? Click Undo (or press Ctrl+Z / ⌘Z) straight away.
+• The popup lists everything hidden on the current site by name, like “Sneaker mega sale…”. Click "Show" to bring one back.
 • Switch Unsee off to see every page as it really is. Switch it back on and everything is hidden again. An OFF badge on the icon reminds you it's off.
 • The settings page lists every site you've changed, so you can clean up in one place.
 
@@ -72,6 +74,7 @@ Choose the highlight color used while picking.
 | Permission | Justification |
 |---|---|
 | `storage` | Saves the list of elements the user chose to hide (per website), the on/off setting and the highlight color, so they persist between visits. Stored locally with chrome.storage.local; nothing is synced or sent anywhere. |
+| `contextMenus` | Adds one item, "Hide this element", to the right-click menu, so the user can hide the element they right-clicked without opening the picker. |
 | Host permission `<all_urls>` | The user can hide elements on any website they visit, and those elements must be hidden again automatically as soon as the page loads. That requires the content script to run on every page. The script only reads the user's own saved list for the current site and adds a CSS rule to hide those elements; it does not read, collect or transmit page content. |
 
 **Remote code:** No, I am not using remote code. (All JavaScript is included in the package.)

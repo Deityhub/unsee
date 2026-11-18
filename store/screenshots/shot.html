@@ -4,7 +4,11 @@
   <meta charset="utf-8">
   <!-- 1280x800 store screenshot: caption + a browser window showing the real extension. shot.html?n=1|2|3 -->
   <script>
-    const hidden = ['div.promo-bar', '#sponsored', 'div.cookie-banner'];
+    const hidden = [
+      { selector: 'div.promo-bar', label: '“Get unlimited access for just $1 a week…” · 1160×36' },
+      { selector: '#sponsored', label: '“SPONSORED Sneaker mega sale: 70% off tod…” · 300×199' },
+      { selector: 'div.cookie-banner', label: '“We value your privacy. We and our 847 pa…” · 1160×70' },
+    ];
     const SHOTS = {
       1: {
         title: 'Point at anything. Click. Gone.',
@@ -29,8 +33,11 @@
         page: 'options.html',
         storage: {
           'dailyledger.example': hidden,
-          'recipes.example.com': ['div.newsletter-modal', '#video-autoplay'],
-          'forum.example.org': ['aside.sidebar > div:nth-of-type(2)'],
+          'recipes.example.com': [
+            { selector: 'div.newsletter-modal', label: '“Get our best recipes in your inbox” · 480×320' },
+            { selector: '#video-autoplay', label: '<video> · 640×360' },
+          ],
+          'forum.example.org': [{ selector: 'aside.sidebar > div:nth-of-type(2)', label: '“Trending discussions” · 280×410' }],
           'unsee:color': '#dc2626',
         },
       },
@@ -53,7 +60,7 @@
     .url { flex: 1; height: 28px; border-radius: 14px; background: #fff; display: flex; align-items: center; padding: 0 14px; font-size: 13px; color: #444; }
     .toolbar img { width: 22px; height: 22px; }
     .page { display: block; width: 100%; height: 574px; border: 0; }
-    .popup { position: absolute; top: 46px; right: 8px; width: 320px; height: 398px; border: 0; border-radius: 10px;
+    .popup { position: absolute; top: 46px; right: 8px; width: 320px; height: 448px; border: 0; border-radius: 10px;
              box-shadow: 0 12px 32px rgba(0,0,0,.25), 0 0 0 1px rgba(0,0,0,.08); background: #fff; }
   </style>
 </head>

@@ -1,12 +1,15 @@
 // Shared by popup.js and options.js. content.js and background.js keep their own copy of the keys.
-// Storage layout: one key per hostname -> [selectors], plus "unsee:*" settings
+// Storage layout: one key per hostname -> [{ selector, label }], plus "unsee:*" settings
 // (the "unsee:" prefix can't clash with a hostname, hostnames never contain ':').
+// Older versions stored bare selector strings; entryOf() reads both.
 
 export const ENABLED_KEY = 'unsee:enabled';
 export const COLOR_KEY = 'unsee:color';
 export const DEFAULT_COLOR = '#dc2626';
 
 const store = chrome.storage.local;
+
+const entryOf = e => (typeof e === 'string' ? { selector: e, label: e } : e);
 
 export const isSiteKey = key => !key.startsWith('unsee:');
 
@@ -25,18 +28,27 @@ export async function bindSettings(enabledInput, colorInput, onToggle = () => {}
   colorInput.oninput = () => store.set({ [COLOR_KEY]: colorInput.value });
 }
 
-// <li> rows for one site's hidden selectors, each with a Show button.
-export function hiddenRows(host, selectors) {
-  return selectors.map(selector => {
+// <li> rows for one site's hidden elements: readable label (selector on hover) and a Show button.
+export function hiddenRows(host, list) {
+  const entries = list.map(entryOf);
+  return entries.map(({ selector, label }) => {
     const li = document.createElement('li');
-    const code = document.createElement('code');
-    code.textContent = code.title = selector;
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = label;
+    name.title = selector;
     const btn = document.createElement('button');
     btn.className = 'ghost';
     btn.textContent = 'Show';
-    btn.setAttribute('aria-label', `Show ${selector} again`);
-    btn.onclick = () => saveHidden(host, selectors.filter(s => s !== selector));
-    li.append(code, btn);
+    btn.setAttribute('aria-label', `Show ${label} again`);
+    btn.onclick = () => saveHidden(host, entries.filter(e => e.selector !== selector));
+    li.append(name, btn);
     return li;
   });
+}
+
+// The keyboard shortcut the user has set for the picker ('' if none), e.g. "Alt+Shift+U" or "⌥⇧U".
+export async function pickerShortcut() {
+  const commands = await chrome.commands.getAll();
+  return commands.find(c => c.name === 'toggle-picker')?.shortcut || '';
 }
