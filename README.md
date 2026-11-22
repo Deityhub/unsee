@@ -57,6 +57,10 @@ Merging into `main` runs [`.github/workflows/release.yml`](.github/workflows/rel
 The version in `manifest.json` is only used for local builds and the first release; released
 versions come from git tags. One-time store and repository setup is in [SETUP.md](SETUP.md).
 
+[Firefox Browser](https://addons.mozilla.org/en-US/firefox/addon/unsee/)
+[Chrome Browser](https://chromewebstore.google.com/detail/maakipgkmncddindfinicodaphilhnlk?utm_source=item-share-cb)
+[Edge Browser](https://microsoftedge.microsoft.com/addons/detail/nmghbgiidjbmjmdcckclifogaidkncie)
+
 ## Commands
 
 ```bash
