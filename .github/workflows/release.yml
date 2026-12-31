@@ -157,3 +157,18 @@ jobs:
         run: |
           if [ -z "$EDGE_PRODUCT_ID" ]; then echo "::warning::Edge Add-ons secrets are not set. Skipping Edge."; exit 0; fi
           scripts/publish-edge.sh
+  sync-dev:
+    needs: release
+    if: needs.release.outputs.version != '' && needs.release.outputs.skip_release != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Open PR from main to dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          gh pr create --base dev --head main \
+            --title "chore: sync main (v$VERSION) back to dev" \
+            --body "Automated sync of released changes from main into dev." || echo "::notice::No PR created (already in sync)."
