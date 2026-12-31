@@ -70,6 +70,69 @@ test('opens the welcome page on first install', async ({ context }) => {
   await expect.poll(() => context.pages().some(p => p.url().endsWith('/welcome.html'))).toBe(true);
 });
 
+// A page rule with !important at higher specificity than anything a plain selector can produce:
+// Unsee must win anyway (USER-origin stylesheet, plus the inline guard).
+test('a page !important rule at higher specificity cannot keep an element visible', async ({ worker, page }) => {
+  await page.goto(`http://localhost:${port}/override.html`);
+  await setStorage(worker, { localhost: [{ selector: '#override-target', label: 'override' }] });
+  await expect(page.locator('#override-target')).toBeHidden();
+
+  // Hiding survives reload (the pre-paint path), even though the page rule is still there.
+  await page.reload();
+  await expect(page.locator('#override-target')).toBeHidden();
+
+  // And the off switch shows it again.
+  await setStorage(worker, { 'unsee:enabled': false });
+  await expect(page.locator('#override-target')).toBeVisible();
+  await setStorage(worker, { 'unsee:enabled': true });
+  await expect(page.locator('#override-target')).toBeHidden();
+});
+
+test('unhide restores the element\'s own inline display', async ({ worker, page }) => {
+  await page.goto(`http://localhost:${port}/override.html`);
+  await setStorage(worker, { localhost: [{ selector: '#override-target', label: 'override' }] });
+  await expect(page.locator('#override-target')).toBeHidden();
+
+  await setStorage(worker, { localhost: [] });
+  await expect(page.locator('#override-target')).toBeVisible();
+  // Exactly what the page had inline (same value, no !important). The computed value is
+  // "block" because the page's own !important rule beats a plain inline "flex": its call.
+  const inline = await page.locator('#override-target').evaluate(el => [el.style.display, el.style.getPropertyPriority('display')]);
+  expect(inline).toEqual(['flex', '']);
+});
+
+test('unhide keeps an element the page itself hid inline', async ({ worker, page }) => {
+  await page.goto(`http://localhost:${port}/override.html`);
+  await setStorage(worker, { localhost: [{ selector: '#page-hidden', label: 'page-hidden' }] });
+  await expect(page.locator('#page-hidden')).toBeHidden();
+
+  await setStorage(worker, { localhost: [] });
+  await expect(page.locator('#page-hidden')).toBeHidden(); // the page's own inline display:none stays
+});
+
+test('elements added later by the page are hidden too', async ({ worker, page }) => {
+  await page.goto(`http://localhost:${port}/override.html`);
+  await setStorage(worker, { localhost: [{ selector: '.authorimportant', label: 'all of them' }] });
+  await expect(page.locator('#override-target')).toBeHidden();
+
+  await page.evaluate(() => {
+    const el = document.createElement('div');
+    el.id = 'injected-later';
+    el.className = 'authorimportant';
+    document.body.appendChild(el);
+  });
+  await expect(page.locator('#injected-later')).toBeHidden();
+});
+
+test('a page resetting our inline display gets it re-applied', async ({ worker, page }) => {
+  await page.goto(`http://localhost:${port}/override.html`);
+  await setStorage(worker, { localhost: [{ selector: '#override-target', label: 'override' }] });
+  await expect(page.locator('#override-target')).toBeHidden();
+
+  await page.evaluate(() => document.getElementById('override-target').style.setProperty('display', 'block', 'important'));
+  await expect(page.locator('#override-target')).toBeHidden();
+});
+
 test('picks an element, saves a readable label, and keeps it hidden after reload', async ({ worker, page }) => {
   await pick(worker, page);
   await page.click('#banner');
