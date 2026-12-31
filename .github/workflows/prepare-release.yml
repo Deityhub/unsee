@@ -32,7 +32,7 @@ jobs:
         run: |
           version=$(scripts/next-version.sh)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ -z "$version" ]; then echo "::notice::HEAD is already released. Nothing to do."; fi
+          if [ -z "$version" ]; then echo "::notice::HEAD is already released. Nothing to do."; exit 0; fi
 
       - name: Create release branch and bump manifest
         if: steps.version.outputs.version != ''
@@ -52,7 +52,7 @@ jobs:
       - name: Open PR to main
         if: steps.version.outputs.version != ''
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           gh pr create --base main --head "release/v$VERSION" \
