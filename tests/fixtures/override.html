@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Unsee override test</title>
+  <style>
+    /* The page's own stylesheet, as pages write it: its own display, with !important,
+       at higher specificity than a plain #id selector can produce. This beats any
+       author-origin rule Unsee could inject into the page. */
+    body div#override-target.authorimportant { display: block !important; }
+  </style>
+</head>
+<body style="font: 16px system-ui; margin: 20px">
+  <div id="override-target" class="authorimportant" style="display: flex">Protected by page CSS</div>
+  <div id="page-hidden" class="authorimportant" style="display: none !important">Hidden by the page itself</div>
+</body>
+</html>
