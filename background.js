@@ -59,40 +59,61 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   }
 });
 
-// ---- Hide saved elements before the page draws -------------------------------
-// content.js reads storage asynchronously at document_start; on some pages the first paint wins that
-// race and hidden elements flash. So as soon as a tab starts loading, inject the same CSS from here.
-// When content.js reports its own <style> is in place ('applied'), the early copy is removed again,
-// so "Show", pause and the on/off switch keep working without a reload.
-// Injected CSS is remembered per tab in session storage, which survives this worker being suspended.
-const earlyKey = tabId => `early:${tabId}`;
+// ---- Hiding saved elements: USER-origin stylesheets --------------------------
+// Hidden elements are removed with a stylesheet rule, `display: none !important`. Pages often set
+// their own `display` with !important at higher specificity, which always beats an author rule we
+// add to the page. So the CSS is injected as a USER-origin stylesheet (chrome.scripting.insertCSS),
+// and user !important beats author !important whatever the specificity or order.
+// Sheets don't survive navigation. So the record holds every sheet this extension injected into
+// the frame: every update removes them, then inserts the new one. The brief gap with no sheet is
+// covered by the inline guard in content.js, and the end state is exactly one sheet.
+const cssKey = (tabId, frameId) => `unsee:css:${tabId}:${frameId}`;
 
+async function setCss(tabId, frameId, css) {
+  const key = cssKey(tabId, frameId);
+  const target = { tabId, frameIds: [frameId] };
+  const { [key]: old = [] } = await chrome.storage.session.get(key);
+  for (const c of old) {
+    await chrome.scripting.removeCSS({ target, css: c, origin: 'USER' }).catch(() => {}); // dead sheets from before a navigation: harmless to ask
+  }
+  if (css) await chrome.scripting.insertCSS({ target, css, origin: 'USER' });
+  await chrome.storage.session.set({ [key]: css ? [css] : [] });
+  return true;
+}
+
+// Serialise CSS updates across frames and tabs, so a rapid toggle can't interleave
+// remove/insert pairs and lose track of which sheet is in the page.
+let cssChain = Promise.resolve();
+const queueCss = (...args) => {
+  const run = cssChain.then(() => setCss(...args));
+  cssChain = run.catch(() => {});
+  return run;
+};
+
+// As soon as a tab starts loading, inject the same CSS from here so the first paint doesn't
+// flash hidden elements (content.js reads storage asynchronously at document_start). content.js
+// then asks for the same CSS itself; it is swapped for an identical copy, so the page never
+// sees a frame without the rule.
 chrome.tabs.onUpdated.addListener(async (tabId, change, tab) => {
   if (change.status !== 'loading' || !/^https?:/.test(tab.url || '')) return;
   const { hostname: host, pathname } = new URL(tab.url);
   const keys = keysFor(host);
   const r = await chrome.storage.local.get([...keys, ENABLED_KEY, PAUSED_KEY]);
-  if (r[ENABLED_KEY] === false || (r[PAUSED_KEY] || []).includes(host)) return;
-  const entries = keys.flatMap(k => r[k] || []).filter(e => !e.path || e.path === pathname);
-  if (!entries.length) return;
+  const on = r[ENABLED_KEY] !== false && !(r[PAUSED_KEY] || []).includes(host);
+  const entries = on ? keys.flatMap(k => r[k] || []).filter(e => !e.path || e.path === pathname) : [];
   const css = entries.map(selectorOf).filter(isSafeSelector).map(s => `${s} { display: none !important; }`).join('\n');
   try {
-    await chrome.scripting.insertCSS({ target: { tabId, frameIds: [0] }, css });
+    await queueCss(tabId, 0, css);
   } catch {
-    return; // tab closed or moved to a page Unsee can't run on
+    // tab closed or moved to a page Unsee can't run on
   }
-  const { [earlyKey(tabId)]: injected = [] } = await chrome.storage.session.get(earlyKey(tabId));
-  await chrome.storage.session.set({ [earlyKey(tabId)]: [...injected, css] });
 });
 
-async function removeEarlyCss(tabId) {
-  const { [earlyKey(tabId)]: injected = [] } = await chrome.storage.session.get(earlyKey(tabId));
-  if (!injected.length) return;
-  await chrome.storage.session.remove(earlyKey(tabId));
-  for (const css of injected) chrome.scripting.removeCSS({ target: { tabId, frameIds: [0] }, css }).catch(() => {});
-}
-
-chrome.tabs.onRemoved.addListener(tabId => chrome.storage.session.remove(earlyKey(tabId)));
+chrome.tabs.onRemoved.addListener(async tabId => {
+  const all = await chrome.storage.session.get(null).catch(() => ({}));
+  const keys = Object.keys(all).filter(k => k.startsWith(`unsee:css:${tabId}:`));
+  if (keys.length) await chrome.storage.session.remove(keys).catch(() => {});
+});
 
 // Picker messages between frames of one tab: to every frame (open/close the picker everywhere),
 // or to the top frame (iframes report hides and undo requests to the picker bar there).
@@ -102,9 +123,18 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg?.type === 'top-frame') chrome.tabs.sendMessage(sender.tab.id, msg.msg, { frameId: 0 }).catch(() => {});
 });
 
+// content.js asks for the sheet for its frame: the exact CSS string, or '' to have it removed.
+// Answers { ok } so it can fall back to a plain <style> tag where USER sheets aren't allowed.
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type !== 'unsee:css' || !sender.tab) return undefined;
+  queueCss(sender.tab.id, sender.frameId ?? 0, typeof msg.css === 'string' ? msg.css : '')
+    .then(() => sendResponse({ ok: true }))
+    .catch(() => sendResponse({ ok: false }));
+  return true;
+});
+
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg?.type !== 'applied' || !sender.tab || sender.frameId !== 0) return;
   // "II" on this tab while its site is paused; null falls back to the global badge ("OFF" or nothing).
   chrome.action.setBadgeText({ tabId: sender.tab.id, text: msg.paused ? 'II' : null });
-  removeEarlyCss(sender.tab.id);
 });

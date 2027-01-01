@@ -25,24 +25,160 @@ const KEYS = keysFor(host);
 // (Selectors made here are escaped; this also catches anything crafted or stored by an older version.)
 const isSafeSelector = s => typeof s === 'string' && !/[{};@]/.test(s.replace(/\\[\s\S]/g, ''));
 
-// ---- Applying hides -------------------------------------------------------
-// One <style> tag; CSS also catches elements added later (infinite scroll, SPAs).
+// ---- Hiding saved elements -------------------------------------------------
+// The hide itself is one CSS rule per selector, `display: none !important`, applied two ways:
+//   1. A USER-origin stylesheet injected by background.js (chrome.scripting.insertCSS). User-origin
+//      !important beats author-origin !important at any specificity, so pages can't override us.
+//   2. An inline `display: none !important` on every matched element. Inline beats any selector
+//      in the author origin (pages can't win this one without inline !important of their own), and
+//      it keeps working if the USER-origin injection fails here. Previous inline values are kept
+//      so unhiding restores exactly what the page had.
+// A <style> tag is kept only as a fallback when USER-origin injection reports it can't work here.
 const style = document.createElement('style');
 const lists = {}; // storage key -> entries, for the keys in KEYS
 let enabled = true; // the global on/off switch
 let paused = false; // paused on this site only
 const active = () => enabled && !paused;
+let engine = 'user'; // 'user' = USER-origin sheet via background.js; 'style' = plain <style> fallback
+let lastSentCss = null; // last CSS string handed to the engine (avoids re-sends that don't change anything)
+let cssChain = Promise.resolve(); // serialise engine updates so toggles can't interleave
 
-function apply() {
-  // One rule per selector, so a single bad selector can't break the rest.
-  // When Unsee is off or paused here, the rules are dropped and everything shows again.
+const cssFor = selectors => selectors.map(s => `${s} { display: none !important; }`).join('\n');
+
+async function apply() {
   const selectors = Object.values(lists).flat().filter(appliesHere).map(selectorOf).filter(isSafeSelector);
-  style.textContent = active() ? selectors.map(s => `${s} { display: none !important; }`).join('\n') : '';
-  if (!style.isConnected) document.documentElement.appendChild(style);
+  const css = active() && selectors.length ? cssFor(selectors) : '';
+  if (engine === 'user') {
+    if (css !== lastSentCss || !active()) {
+      lastSentCss = css;
+      const send = () => chrome.runtime.sendMessage({ type: 'unsee:css', css: active() ? css : '' }).catch(() => ({ ok: false }));
+      const run = cssChain.then(send);
+      cssChain = run.then(resp => {
+        if (resp?.ok === false) {
+          engine = 'style';
+          lastSentCss = null;
+          chrome.runtime.sendMessage({ type: 'unsee:css', css: '' }).catch(() => {}); // drop any USER sheet we did get in
+          apply();
+        }
+      }).catch(() => {});
+      await run;
+      if (engine !== 'user') return; // fallback path already re-applied
+    }
+  } else {
+    style.textContent = css;
+    if (!style.isConnected) document.documentElement.appendChild(style);
+  }
+  applyInline(active() ? selectors : []);
   watchPath();
-  // Our <style> is in place: background.js can remove the copy it injected before the page drew,
-  // and show the pause badge on this tab.
+  // Our rules are in place: background.js can show the pause badge on this tab.
   if (isTop) chrome.runtime.sendMessage({ type: 'applied', paused: enabled && paused }).catch(() => {});
+}
+
+// ---- Inline guard -----------------------------------------------------------
+// Inline `display: none !important` beats any author-origin selector, so elements stay hidden even
+// if a page sets `display` with !important at higher specificity than anything we inject. Elements
+// that were hidden inline by the page itself keep their value: what we record is restored on unhide.
+const touched = new Map(); // element -> { value, priority } | null (null = no inline display before hiding)
+
+const matchesAny = (el, selectors) => {
+  for (const s of selectors) {
+    try {
+      if (el.matches(s)) return true;
+    } catch {
+      // An invalid stored selector throws: skip it, like a broken rule in the stylesheet.
+    }
+  }
+  return false;
+};
+
+const queryAll = selectors => {
+  const found = new Set();
+  for (const s of selectors) {
+    let nodes;
+    try {
+      nodes = document.querySelectorAll(s);
+    } catch {
+      continue;
+    }
+    for (const el of nodes) found.add(el);
+  }
+  return found;
+};
+
+function hideInline(el) {
+  if (touched.has(el)) {
+    // Re-assert in case the page's JS wiped our inline display.
+    if (el.style.getPropertyValue('display') !== 'none' || el.style.getPropertyPriority('display') !== 'important') {
+      el.style.setProperty('display', 'none', 'important');
+    }
+    return;
+  }
+  const value = el.style.getPropertyValue('display');
+  touched.set(el, value ? { value, priority: el.style.getPropertyPriority('display') } : null);
+  el.style.setProperty('display', 'none', 'important');
+}
+
+function releaseInline(el) {
+  const prev = touched.get(el);
+  touched.delete(el);
+  if (prev === null) el.style.removeProperty('display'); // page had no inline display: back to nothing
+  else if (prev) el.style.setProperty('display', prev.value, prev.priority); // restore exactly what the page had
+}
+
+let inlineObserver = null;
+let observedSelectors = [];
+
+function connectInlineObserver(selectors) {
+  observedSelectors = selectors;
+  if (inlineObserver) return;
+  inlineObserver = new MutationObserver(records => {
+    const added = [];
+    for (const rec of records) {
+      for (const node of rec.addedNodes || []) if (node.nodeType === 1) added.push(node);
+    }
+    if (added.length) {
+      for (const el of added) {
+        if (matchesAny(el, observedSelectors)) {
+          hideInline(el);
+          continue;
+        }
+        for (const sel of observedSelectors) {
+          let sub;
+          try {
+            sub = el.querySelectorAll(sel);
+          } catch {
+            continue;
+          }
+          for (const m of sub) hideInline(m);
+        }
+      }
+    }
+    // The page changed the style attribute of an element we hid: put our display back.
+    for (const rec of records) {
+      if (rec.type === 'attributes' && rec.attributeName === 'style' && touched.has(rec.target)) hideInline(rec.target);
+    }
+  });
+  inlineObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+}
+
+function disconnectInlineObserver() {
+  inlineObserver?.disconnect();
+  inlineObserver = null;
+  observedSelectors = [];
+}
+
+function applyInline(selectors) {
+  // Let go of elements that no longer match (or everything, when we're off or paused here).
+  for (const el of [...touched.keys()]) {
+    if (selectors.length && el.isConnected && matchesAny(el, selectors)) continue;
+    releaseInline(el);
+  }
+  if (!selectors.length) {
+    disconnectInlineObserver();
+    return;
+  }
+  for (const el of queryAll(selectors)) hideInline(el);
+  connectInlineObserver(selectors);
 }
 
 chrome.storage.local.get([...KEYS, ENABLED_KEY, PAUSED_KEY]).then(r => {

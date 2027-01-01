@@ -1,0 +1,60 @@
+name: Prepare release
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Base branch to release from
+        required: false
+        default: dev
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Work out version
+        id: version
+        run: |
+          version=$(scripts/next-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -z "$version" ]; then echo "::notice::HEAD is already released. Nothing to do."; exit 0; fi
+
+      - name: Create release branch and bump manifest
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -e
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          branch="release/v$VERSION"
+          git checkout -b "$branch"
+          node -e "const fs=require('fs');const p='manifest.json';const m=JSON.parse(fs.readFileSync(p,'utf8'));m.version=process.env.VERSION;fs.writeFileSync(p,JSON.stringify(m,null,2)+'\n');"
+          git add manifest.json
+          git commit -m "chore(release): prepare v$VERSION"
+          git push -u origin "$branch"
+
+      - name: Open PR to main
+        if: steps.version.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh pr create --base main --head "release/v$VERSION" \
+            --title "chore(release): prepare v$VERSION" \
+            --body "Automated release preparation: bumps manifest version to v$VERSION."
